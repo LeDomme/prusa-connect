@@ -3,135 +3,76 @@ name: Fork Docker Release
 on:
   workflow_dispatch:
     inputs:
-      source_ref:
-        description: "Optional source branch, tag or commit (empty = sync Prusa + RTSP fix)"
-        required: false
-        type: string
       publish_latest:
         description: "Also update the Docker latest tag"
         type: boolean
-        default: true
-  schedule:
-    - cron: '17 3 * * *'
-  push:
-    branches: [main]
-    paths:
-      - '.github/workflows/fork-docker-release.yml'
+        default: false
 
 permissions:
   contents: read
 
 concurrency:
-  group: fork-docker-release
+  group: fork-docker-manual
   cancel-in-progress: false
 
 jobs:
   sync:
-    if: github.repository == 'LeDomme/prusa-connect' && github.ref == 'refs/heads/main' && (github.event_name != 'push' || github.event.before == '11bdb5e56f739a92d9dbfc36368b92972ceace70')
+    if: github.repository == 'LeDomme/prusa-connect' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: write
     outputs:
       revision: ${{ steps.source.outputs.revision }}
+      upstream: ${{ steps.source.outputs.upstream }}
+      version: ${{ steps.source.outputs.version }}
       build: ${{ steps.source.outputs.build }}
     steps:
-      - name: Checkout managed RTSP source branch
+      - name: Checkout fork
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
-          ref: custom/rtsp-camera
+          ref: main
           fetch-depth: 0
           persist-credentials: true
 
-      - name: Sync upstream and select source
+      - name: Select upstream source and check for existing release
         id: source
         env:
-          SOURCE_REF: ${{ inputs.source_ref }}
-          EVENT: ${{ github.event_name }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          if [ -n "$SOURCE_REF" ]; then
-            # Resolve only a commit already reachable in this repository.
-            REVISION=$(git rev-parse --verify --end-of-options "$SOURCE_REF^{commit}" 2>/dev/null || git rev-parse --verify --end-of-options "origin/$SOURCE_REF^{commit}")
-          else
-            git config user.name 'github-actions[bot]'
-            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-            git fetch --no-tags https://github.com/prusa3d/prusa-connect.git refs/heads/main
-            UPSTREAM=$(git rev-parse FETCH_HEAD)
-            if ! git merge-base --is-ancestor "$UPSTREAM" HEAD; then
-              # Keep the fork's existing Actions files: GITHUB_TOKEN cannot
-              # update workflow definitions. The product source is merged normally.
-              git merge --no-commit --no-ff "$UPSTREAM" || {
-                git rev-parse --verify MERGE_HEAD >/dev/null || exit 1
-              }
-              git restore --source=HEAD --staged --worktree -- .github/workflows
-              # PR #41 promotes pion/logging from indirect to direct.
-              # Upstream dependency updates can conflict with that move.
-              # Resolve only if the entire local go.mod change since the
-              # merge base is precisely that promotion. Preserve every
-              # upstream version and reject all other conflicts.
-              if [ -n "$(git ls-files -u -- go.mod)" ]; then
-                python3 - <<'PY'
-          import re
-          import subprocess
-          from pathlib import Path
-
-          def read_stage(stage):
-              return subprocess.check_output(
-                  ["git", "show", f":{stage}:go.mod"], text=True
-              )
-
-          def promote_logging(text):
-              lines = text.splitlines(keepends=True)
-              matches = [
-                  i for i, line in enumerate(lines)
-                  if re.fullmatch(r"\tgithub\.com/pion/logging\s+\S+ // indirect\n", line)
-              ]
-              if len(matches) != 1:
-                  raise ValueError("Expected exactly one indirect pion/logging entry")
-              entry = lines.pop(matches[0]).replace(" // indirect", "")
-              positions = [
-                  i for i, line in enumerate(lines)
-                  if line.startswith("\tgithub.com/pion/webrtc/v4 ")
-              ]
-              if len(positions) != 1:
-                  raise ValueError("Expected exactly one direct pion/webrtc entry")
-              lines.insert(positions[0], entry)
-              return "".join(lines)
-
-          base, ours, upstream = (read_stage(i) for i in (1, 2, 3))
-          if promote_logging(base) != ours:
-              raise SystemExit("Refusing automatic go.mod resolution: local changes differ")
-          Path("go.mod").write_text(promote_logging(upstream))
-          PY
-                git add go.mod
-              fi
-              if [ -n "$(git ls-files -u)" ]; then
-                echo "::error::Upstream merge conflicts; resolve on custom/rtsp-camera before publishing."
-                git diff --name-only --diff-filter=U
-                git merge --abort
-                exit 1
-              fi
-              git commit -m "Merge Prusa upstream $UPSTREAM into RTSP build"
-              git push origin HEAD:refs/heads/custom/rtsp-camera
-            fi
-            REVISION=$(git rev-parse HEAD)
-          fi
-          BASE=$(git show "$REVISION:VERSION" | tr -d '[:space:]')
-          DATE=$(TZ=UTC git show -s --format=%cd --date=format-local:%Y%m%d "$REVISION")
-          SHORT=$(git rev-parse --short=12 "$REVISION")
+          git fetch --no-tags https://github.com/prusa3d/prusa-connect.git refs/heads/main
+          UPSTREAM=$(git rev-parse FETCH_HEAD)
+          BASE=$(git show "$UPSTREAM:VERSION" | tr -d '[:space:]')
+          DATE=$(TZ=UTC git show -s --format=%cd --date=format-local:%Y%m%d "$UPSTREAM")
+          SHORT=$(git rev-parse --short=12 "$UPSTREAM")
           VERSION="$BASE-dev.$DATE.$SHORT"
-          BUILD=true
-          if [ "$EVENT" != workflow_dispatch ]; then
-            # Fail closed on API errors, rather than silently rebuilding.
-            TAGS=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].tag_name')
-            if grep -Fxq "v$VERSION" <<< "$TAGS"; then
-              BUILD=false
-              echo "::notice::Source $REVISION already has a release."
-            fi
+          [[ "$VERSION" =~ ^[0-9][0-9A-Za-z.-]*$ ]]
+          echo "upstream=$UPSTREAM" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+          # Fail closed on API errors. Do not spend build time on the same source twice.
+          TAGS=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].tag_name')
+          if grep -Fxq "v$VERSION" <<< "$TAGS"; then
+            echo "build=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Upstream $UPSTREAM already has a release."
+            exit 0
           fi
-          echo "revision=$REVISION" >> "$GITHUB_OUTPUT"
-          echo "build=$BUILD" >> "$GITHUB_OUTPUT"
+
+          # Replace the application tree, rather than merging patches.
+          # Keep only our existing Actions configuration; the job token cannot
+          # change workflows, and upstream workflows must never be enabled here.
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git read-tree --reset -u "$UPSTREAM"
+          git restore --source=HEAD --staged --worktree -- .github/workflows
+          # Verify every other tracked path exactly matches upstream.
+          git diff --cached --exit-code "$UPSTREAM" -- . ':!.github/workflows'
+          if ! git diff --cached --quiet; then
+            git commit -m "Sync upstream $UPSTREAM (unmodified application source)"
+            git push origin HEAD:refs/heads/main
+          fi
+          echo "revision=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "build=true" >> "$GITHUB_OUTPUT"
 
   build:
     needs: sync
@@ -144,6 +85,7 @@ jobs:
     outputs:
       version: ${{ steps.meta.outputs.version }}
       revision: ${{ steps.meta.outputs.revision }}
+      upstream: ${{ needs.sync.outputs.upstream }}
       image: ${{ steps.meta.outputs.image }}
       digest: ${{ steps.publish.outputs.digest }}
     steps:
@@ -155,13 +97,11 @@ jobs:
 
       - name: Prepare version and image metadata
         id: meta
+        env:
+          VERSION: ${{ needs.sync.outputs.version }}
         run: |
           set -eu
           REVISION=$(git rev-parse HEAD)
-          SHORT=$(git rev-parse --short=12 HEAD)
-          BASE=$(tr -d '[:space:]' < VERSION)
-          DATE=$(TZ=UTC git show -s --format=%cd --date=format-local:%Y%m%d HEAD)
-          VERSION="$BASE-dev.$DATE.$SHORT"
           IMAGE="ghcr.io/${GITHUB_REPOSITORY,,}"
           [[ "$VERSION" =~ ^[0-9][0-9A-Za-z.-]*$ ]]
           {
@@ -223,6 +163,7 @@ jobs:
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.revision=${{ steps.meta.outputs.revision }}
             org.opencontainers.image.version=${{ steps.meta.outputs.version }}
+            io.github.ledomme.upstream.revision=${{ needs.sync.outputs.upstream }}
             org.opencontainers.image.description=Unofficial development build based on Prusa Connect by Prusa Research
           provenance: mode=max
           sbom: true
@@ -237,7 +178,7 @@ jobs:
         run: cosign sign --yes "$IMAGE@$DIGEST"
 
       - name: Update latest after successful signing
-        if: github.event_name != 'workflow_dispatch' || inputs.publish_latest
+        if: inputs.publish_latest
         env:
           IMAGE: ${{ steps.meta.outputs.image }}
           DIGEST: ${{ steps.publish.outputs.digest }}
@@ -255,6 +196,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
           VERSION: ${{ needs.build.outputs.version }}
           REVISION: ${{ needs.build.outputs.revision }}
+          UPSTREAM: ${{ needs.build.outputs.upstream }}
           IMAGE: ${{ needs.build.outputs.image }}
           DIGEST: ${{ needs.build.outputs.digest }}
         run: |
@@ -267,7 +209,10 @@ jobs:
           cat > "$RUNNER_TEMP/release.md" <<EOF
           Unofficial development build by LeDomme, based on Prusa Connect by Prusa Research a.s.
 
-          Source commit: $REVISION
+          Upstream source: https://github.com/prusa3d/prusa-connect/commit/$UPSTREAM
+
+          Fork snapshot: $REVISION (identical application source; fork-only Actions configuration).
+          No custom RTSP or WebSocket patches are included.
 
           Docker (Linux AMD64 and ARM64):
 
