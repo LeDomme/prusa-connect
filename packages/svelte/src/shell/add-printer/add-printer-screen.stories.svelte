@@ -33,6 +33,16 @@
     },
   ];
 
+  // A printer the server already has, asking to join again.
+  const asking: PendingPrinter = {
+    code: 'K7QF2RXA9C',
+    fingerprint: 'a1b2c3d4e5f60718',
+    model: 'MK4S',
+    firmware: '6.5.1',
+    serial: 'CZPX4021X004XK12345',
+    replaces: { deviceId: 'd-1', name: 'Workshop MK4S' },
+  };
+
   const joined: JoinedPrinter[] = [
     {
       deviceId: 'd-1',
@@ -95,6 +105,18 @@
 <Story
   name="Two Printers Asking"
   args={{ ...ports, connection, pending, initialStep: 'waiting' }}
+/>
+
+<!-- The server already has this machine, so the card says which printer the
+     request would take the place of. -->
+<Story
+  name="A Printer Asking Again"
+  args={{
+    ...ports,
+    connection,
+    pending: [asking],
+    initialStep: 'waiting',
+  }}
 />
 
 <Story

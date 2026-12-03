@@ -26,6 +26,7 @@ func contributesOf(declared manifest.Contributes) httpapi.ResourceContributes {
 		FileTab:            sectionsOf(declared.Sections[manifest.SlotFileTab]),
 		CameraSection:      sectionsOf(declared.Sections[manifest.SlotCameraSection]),
 		CameraView:         sectionsOf(declared.Sections[manifest.SlotCameraView]),
+		CameraOverlay:      sectionsOf(declared.Sections[manifest.SlotCameraOverlay]),
 		DeviceFileAction:   actionsOf(declared.Actions[manifest.SlotDeviceFileAction]),
 		DeviceUploadAction: actionsOf(declared.Actions[manifest.SlotDeviceUploadAction]),
 		DeviceHeader:       sectionsOf(declared.Sections[manifest.SlotDeviceHeader]),

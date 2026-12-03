@@ -564,11 +564,12 @@ func awaitEvent(t *testing.T, messages <-chan observed, name string) map[string]
 			return message.payload
 		}
 
-		// A JOB_INFO the machine volunteered is not an answer to anything. It
-		// arrives after the terminal event of every verb that moved a print, so
-		// a case that waits for the next command's answer would otherwise fail
+		// A JOB_INFO, CANCELABLE_CHANGED or STATE_CHANGED the machine
+		// volunteered is not an answer to anything. It arrives after the
+		// terminal event of every verb that moved a print or the state, so a
+		// case that waits for the next command's answer would otherwise fail
 		// on the frame the case before it caused.
-		if message.payload["event"] == "JOB_INFO" && message.payload["command_id"] == nil {
+		if volunteered(message.payload) {
 			continue
 		}
 
@@ -580,6 +581,20 @@ func awaitEvent(t *testing.T, messages <-chan observed, name string) map[string]
 	t.Fatalf("the printer closed without sending %s", name)
 
 	return nil
+}
+
+// volunteered reports whether an event is one the machine sent unasked. A
+// STATE_CHANGED that raises a dialog is not one: a case waiting for something
+// else should still fail on it.
+func volunteered(payload map[string]any) bool {
+	switch payload["event"] {
+	case "JOB_INFO", "CANCELABLE_CHANGED":
+		return payload["command_id"] == nil
+	case "STATE_CHANGED":
+		return payload["command_id"] == nil && payload["dialog_id"] == nil
+	default:
+		return false
+	}
 }
 
 func awaitTelemetry(t *testing.T, messages <-chan observed) map[string]any {

@@ -50,6 +50,8 @@ export const JOB_PATH_PATH = '/job/path';
 export const JOB_DISPLAY_PATH = '/job/display';
 export const JOB_PROGRESS_PATH = '/job/progress';
 export const JOB_TIME_REMAINING_PATH = '/job/time_remaining';
+/** The objects of the print the machine can cancel one by one (ADR-20261021-ktp). */
+export const JOB_OBJECTS_PATH = '/job/objects';
 
 /** A reading the printer sent as a word, or `undefined` when it sent none. */
 export const textAt = (device: Device, path: string): string | undefined => {

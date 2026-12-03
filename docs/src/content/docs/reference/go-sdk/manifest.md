@@ -1889,6 +1889,14 @@ const SlotCameraView SlotName = "camera-view"
 
 SlotCameraView is the live view of a camera of a module's type, drawn by that module when a person presses play (ADR-20261106-km2).
 
+#### `SlotCameraOverlay` {#manifest-slotcameraoverlay}
+
+```go
+const SlotCameraOverlay SlotName = "camera-overlay"
+```
+
+SlotCameraOverlay is the controls of a camera of a module's type, drawn by that module over the camera's picture (ADR-20261126-hkw).
+
 #### `SlotDeviceHeader` {#manifest-slotdeviceheader}
 
 ```go

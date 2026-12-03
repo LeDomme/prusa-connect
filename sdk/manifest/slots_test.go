@@ -60,6 +60,7 @@ func TestTheKeyAndTheRegisterNameFollowFromTheName(t *testing.T) {
 		manifest.SlotDeviceInfoSection:  {"device_info_section", "deviceInfoSection", "DeviceInfoSection"},
 		manifest.SlotCameraSection:      {"camera_section", "cameraSection", "CameraSection"},
 		manifest.SlotCameraView:         {"camera_view", "cameraView", "CameraView"},
+		manifest.SlotCameraOverlay:      {"camera_overlay", "cameraOverlay", "CameraOverlay"},
 		manifest.SlotDeviceHeader:       {"device_header", "deviceHeader", "DeviceHeader"},
 		manifest.SlotDeviceRow:          {"device_row", "deviceRow", "DeviceRow"},
 		manifest.SlotJobColumn:          {"job_column", "jobColumn", "JobColumn"},

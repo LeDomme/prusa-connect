@@ -57,7 +57,9 @@
   const steps = ['0.1', '1', '10'] as const;
   const uid = $props.id();
 
-  let step = $state('1');
+  // A 1 mm step barely shows on a printer; 10 mm is the one a jog wants
+  // most often.
+  let step = $state('10');
   let localFeedback = $state<string>();
   let xyTarget = $state<PlatePosition>();
   let zTarget = $state<number>();
@@ -73,13 +75,24 @@
   const mm = (value: number) =>
     formatUnit(value, 'mm', { maximumFractionDigits: 2 });
   const round = (value: number) => Math.round(value * 10) / 10;
+  const onPlate = (share: number) => Math.min(1, Math.max(0, share));
+  // The slider holds 0 to the build volume in 0.1 mm steps. A reading off
+  // those is shown at the nearest one, so the slider does not pull it there
+  // itself and report a change.
+  const shownZ = (z: number) => round(Math.min(limits.z, Math.max(0, z)));
 
   function jog(axis: Axis, sign: -1 | 1) {
     const from = position[axis];
     if (moving || from === undefined || (axis === 'z' ? zDisabled : xyDisabled))
       return;
-    const target = Number((from + Number(step) * sign).toFixed(3));
-    if (target < 0 || target > limits[axis]) {
+    // A step goes its size and stops at the plate's edge. From a reading
+    // past the plate it goes toward the plate, never further out.
+    const raw = Number((from + Number(step) * sign).toFixed(3));
+    const target = Math.min(
+      Math.max(limits[axis], from),
+      Math.max(Math.min(0, from), raw),
+    );
+    if (target === from) {
       localFeedback = t('printerDetailControls.coordinates.limit');
       return;
     }
@@ -153,8 +166,20 @@
       localFeedback = t('printerDetailControls.coordinates.dragMoved');
       return;
     }
+    // An axis left where the nozzle is drawn is not sent: a sideways drag
+    // from past the plate moves X alone, not Y onto the plate as well.
+    const drawn = (axis: 'x' | 'y') =>
+      Math.min(limits[axis], Math.max(0, round(drag.base[axis])));
+    const moved: Partial<PlatePosition> = {
+      ...(target.x !== drawn('x') && { x: target.x }),
+      ...(target.y !== drawn('y') && { y: target.y }),
+    };
+    if (moved.x === undefined && moved.y === undefined) {
+      localFeedback = t('printerDetailControls.coordinates.limit');
+      return;
+    }
     localFeedback = undefined;
-    onMove(target);
+    onMove(moved);
   }
 
   function plateKey(
@@ -202,7 +227,7 @@
       xyDrag ||
       start === undefined ||
       start !== position.z ||
-      value === position.z
+      value === shownZ(start)
     )
       return;
     localFeedback = undefined;
@@ -326,10 +351,12 @@
         role="group"
         aria-labelledby="{uid}-xy"
       >
-        <div class="col-start-2 row-start-1 justify-self-center">
+        <div class="relative z-10 col-start-2 row-start-1 justify-self-center">
+          <!-- The arrows sit above a nozzle drawn at the plate's edge, so a tap
+               on one is a step and never a drag. -->
           {@render direction('y', 1, ArrowUpIcon)}
         </div>
-        <div class="col-start-1 row-start-2">
+        <div class="relative z-10 col-start-1 row-start-2">
           {@render direction('x', -1, ArrowLeftIcon)}
         </div>
         <div
@@ -352,14 +379,16 @@
             class="absolute end-2 top-2 font-mono text-xs text-muted-foreground"
             >Y ↑</span
           >
-          <div class="plot absolute inset-x-6 inset-y-12" bind:this={plot}>
-            {#if xy.x !== undefined && xy.y !== undefined && xy.x >= 0 && xy.x <= limits.x && xy.y >= 0 && xy.y <= limits.y}
+          <!-- The plot is the whole plate, so its grid and the nozzle agree.
+               A nozzle past the plate is drawn on the edge it stands at. -->
+          <div class="plot absolute inset-0" bind:this={plot}>
+            {#if xy.x !== undefined && xy.y !== undefined}
               <div
                 class="nozzle"
                 data-stale={xyDisabled}
                 data-dragging={xyTarget !== undefined}
-                style:--x={String(xy.x / limits.x)}
-                style:--y={String(1 - xy.y / limits.y)}
+                style:--x={String(onPlate(xy.x / limits.x))}
+                style:--y={String(1 - onPlate(xy.y / limits.y))}
               >
                 <Button
                   variant="ghost"
@@ -389,10 +418,10 @@
             {/if}
           </div>
         </div>
-        <div class="col-start-3 row-start-2">
+        <div class="relative z-10 col-start-3 row-start-2">
           {@render direction('x', 1, ArrowRightIcon)}
         </div>
-        <div class="col-start-2 row-start-3 justify-self-center">
+        <div class="relative z-10 col-start-2 row-start-3 justify-self-center">
           {@render direction('y', -1, ArrowDownIcon)}
         </div>
       </div>
@@ -444,7 +473,7 @@
               min={0}
               max={limits.z}
               step={0.1}
-              value={zTarget ?? position.z ?? 0}
+              value={zTarget ?? shownZ(position.z ?? 0)}
               disabled={zDisabled || xyDrag !== undefined || busy}
               aria-label={t('printerDetailControls.coordinates.zSlider')}
               onValueChange={(value: number) => {

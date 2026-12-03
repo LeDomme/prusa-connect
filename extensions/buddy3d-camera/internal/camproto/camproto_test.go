@@ -122,6 +122,30 @@ func TestAStatusIsReadAsTheSchemaWritesIt(t *testing.T) {
 	}
 }
 
+// A timelapse that is off is sent to the browser as false. Left out, the
+// browser cannot tell it from a camera that has not reported yet, and shows
+// no switch to turn it on.
+func TestATimelapseThatIsOffIsSentAsFalse(t *testing.T) {
+	t.Parallel()
+
+	got, err := camproto.DecodeStatus(message(t, "CameraToServer", `{
+		"timelapse": {"enable": "DISABLE", "interval": 15},
+		"requestId": "status"
+	}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	raw, err := json.Marshal(got)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if !bytes.Contains(raw, []byte(`"timelapse":false`)) {
+		t.Fatalf("got %s, want a timelapse of false", raw)
+	}
+}
+
 func TestWhatIsSentIsWhatTheSchemaReads(t *testing.T) {
 	t.Parallel()
 

@@ -55,9 +55,29 @@ export interface paths {
         put?: never;
         /**
          * Download the catalogue
-         * @description Starts downloading the OpenPrintTag database and importing it in the background, and answers at once. A second call while one runs is refused with materials/IMPORT_RUNNING. The host takes operate_resource on the module's instance before this is called.
+         * @description Starts downloading the OpenPrintTag database and importing it in the background, and answers at once. A second call while one runs is refused with materials/IMPORT_RUNNING, and a call while the server's config names the catalogue file is refused with materials/CATALOGUE_MANAGED. The host takes operate_resource on the module's instance before this is called.
          */
         post: operations["download-catalogue"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/modules/com.github.aux.prusa3d.materials/catalogue/upload": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Upload the catalogue
+         * @description Imports the OpenPrintTag catalogue ZIP sent as the request body in the background, and answers at once. The host writes the body to the module's data directory first, up to the limit the operator granted this route. A call while an import runs is refused with materials/IMPORT_RUNNING, a call while the server's config names the catalogue file is refused with materials/CATALOGUE_MANAGED, and a call to an instance whose config leaves this route out of service.staged_routes is refused with materials/UPLOAD_NOT_APPROVED. The host takes operate_resource on the module's instance before this is called.
+         */
+        post: operations["upload-catalogue"];
         delete?: never;
         options?: never;
         head?: never;
@@ -431,7 +451,7 @@ export interface paths {
         head?: never;
         /**
          * Change a spool
-         * @description Changes the fields the body carries. A spool on a printer tool takes notes and a location; a change of its weight or its archive is refused with materials/SPOOL_ASSIGNED until it is unassigned. The host takes operate_resource on the module's instance before this is called.
+         * @description Changes the fields the body carries. A spool on a printer tool takes notes, a location and its remaining weight, which the printer counts down from there; a change of its archive is refused with materials/SPOOL_ASSIGNED until it is unassigned. A weight typed for a spool with the source printer and no full_weight_g also sets its full_weight_g: the weight typed and the grams the printer counted used. The host takes operate_resource on the module's instance before this is called.
          */
         patch: operations["update-spool"];
         trace?: never;
@@ -490,7 +510,7 @@ export interface components {
              * @description The module's own code. It is outside the core's registry, so it starts with the module's short name.
              * @enum {string}
              */
-            code: "materials/ACCESS_UNKNOWN" | "materials/BUSY" | "materials/IMPORT_RUNNING" | "materials/INVALID_QUERY" | "materials/LOCATIONS_FULL" | "materials/LOCATION_INVALID" | "materials/LOCATION_TAKEN" | "materials/MATERIAL_INVALID" | "materials/MATERIAL_IN_USE" | "materials/MERGE_REFUSED" | "materials/NOT_FOUND" | "materials/NOT_OPERATOR" | "materials/NOT_REPORTED" | "materials/NO_PRINCIPAL" | "materials/SHELF_FULL" | "materials/SPOOL_ARCHIVED" | "materials/SPOOL_ASSIGNED" | "materials/SPOOL_INVALID" | "materials/SPOOL_ON_ANOTHER_TOOL" | "materials/STORE_FAILED" | "materials/TOOL_REFUSED";
+            code: "materials/ACCESS_UNKNOWN" | "materials/BUSY" | "materials/CATALOGUE_MANAGED" | "materials/IMPORT_RUNNING" | "materials/INVALID_QUERY" | "materials/LOCATIONS_FULL" | "materials/LOCATION_INVALID" | "materials/LOCATION_TAKEN" | "materials/MATERIAL_INVALID" | "materials/MATERIAL_IN_USE" | "materials/MERGE_REFUSED" | "materials/NOT_FOUND" | "materials/NOT_OPERATOR" | "materials/NOT_REPORTED" | "materials/NO_PRINCIPAL" | "materials/SHELF_FULL" | "materials/SPOOL_ARCHIVED" | "materials/SPOOL_ASSIGNED" | "materials/SPOOL_INVALID" | "materials/SPOOL_ON_ANOTHER_TOOL" | "materials/STORE_FAILED" | "materials/TOOL_REFUSED" | "materials/UPLOAD_NOT_APPROVED";
             /** @description What went wrong, in one English phrase that never varies. */
             title: string;
             /** @description What went wrong this time. */
@@ -526,6 +546,21 @@ export interface components {
             finished?: string;
             /** @description Whether the last import found the catalogue already loaded. */
             unchanged?: boolean;
+            /**
+             * @description What the import in flight is doing: download while the ZIP is fetched, read while it is read, store while the catalogue is written to the database. Absent when none runs.
+             * @enum {string}
+             */
+            step?: "download" | "read" | "store";
+            /**
+             * Format: int64
+             * @description How far the step is: bytes for download, rows for store. Absent when nothing is done yet.
+             */
+            done?: number;
+            /**
+             * Format: int64
+             * @description What done counts up to. Absent when it is unknown, such as a download whose server sent no length.
+             */
+            total?: number;
         };
         /** @description The catalogue the database holds. */
         CatalogueMeta: {
@@ -553,6 +588,10 @@ export interface components {
         Catalogue: {
             /** @description Whether any catalogue is loaded. */
             loaded: boolean;
+            /** @description Whether the server's config names the catalogue file, which turns off the download and the upload. */
+            managed: boolean;
+            /** @description Whether the instance holds the upload route. The install and every update grant it; without it POST /catalogue/upload is refused with materials/UPLOAD_NOT_APPROVED. */
+            uploads: boolean;
             meta?: components["schemas"]["CatalogueMeta"];
             import: components["schemas"]["ImportStatus"];
         };
@@ -832,7 +871,7 @@ export interface components {
             archive_reason?: "consumed" | "defective" | "lost" | "expired" | "damaged" | "other";
             /** @description Free text about why it was archived, absent for none or a spool in stock. */
             archive_reason_note?: string;
-            /** @description The printer tool the spool is on, null for none. A spool on a tool cannot be changed or deleted until it is unassigned. */
+            /** @description The printer tool the spool is on, null for none. A spool on a tool cannot be archived or deleted until it is unassigned. */
             tool: components["schemas"]["ToolRef"] | null;
         };
         /** @description One spool as the person typed it, and how many of it to add. */
@@ -997,8 +1036,10 @@ export interface components {
             type: string;
             /** @description The colour as #rrggbbaa, or empty. */
             color_rgba: string;
-            /** @description The weight of the full spool in grams, absent when not reported. */
+            /** @description The weight of the full spool in grams: the tag's actual weight, else its package's nominal weight. Absent when the printer reports neither. */
             full_weight_g?: number;
+            /** @description The grams the printer counts used of the spool, absent when it reports none. */
+            consumed_weight_g?: number;
         };
         /** @description One tool, with what is on it and what the caller may do there. */
         Tool: {
@@ -1175,6 +1216,31 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description The import started. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Catalogue"];
+                };
+            };
+            default: components["responses"]["Refused"];
+        };
+    };
+    "upload-catalogue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/octet-stream": string;
+            };
+        };
         responses: {
             /** @description The import started. */
             202: {

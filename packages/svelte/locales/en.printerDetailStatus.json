@@ -1,6 +1,5 @@
 {
   "printerDetailStatus.camera.alt": "The view from this printer",
-  "printerDetailStatus.camera.label": "Camera",
   "printerDetailStatus.camera.live": "Live",
   "printerDetailStatus.command.fileGone": "The file is no longer on the printer.",
   "printerDetailStatus.command.pause": "Pause",

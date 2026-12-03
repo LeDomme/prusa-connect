@@ -271,14 +271,15 @@ var wireTable = map[connectorapi.Capability]verb{
 	// with the value that shows it.
 	//
 	// Both leave as the G-code M997: the firmware has no FLASH or UPGRADE JSON
-	// command, and Prusa Connect sends the two the same way. See flash.go.
+	// command, and Prusa Connect sends the two the same way. The path is
+	// required: a bare M997 crashes the printer firmware. See flash.go.
 	VerbUpgrade: {
 		frame: frameGCode, gcode: gcodeFlash, settlesOnWrite: true, stateChecked: true,
-		args: map[string]connectorapi.Value{"path": text(false, 0)},
+		args: map[string]connectorapi.Value{"path": text(true, 0)},
 	},
 	VerbFlash: {
 		frame: frameGCode, gcode: gcodeFlash, settlesOnWrite: true, stateChecked: true,
-		args: map[string]connectorapi.Value{"path": text(false, 0)},
+		args: map[string]connectorapi.Value{"path": text(true, 0)},
 	},
 
 	VerbPausePrint:         {frame: frameJSON, command: "PAUSE_PRINT"},

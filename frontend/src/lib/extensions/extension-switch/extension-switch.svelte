@@ -38,6 +38,7 @@
       catalogue.mayConfigure(row.kind),
       catalogue.modulesOn,
       catalogue.safeMode,
+      catalogue.mayAdministerOrg,
     ),
   );
   const words = $derived(switchNotesOf(row, state, t));

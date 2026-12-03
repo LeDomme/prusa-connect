@@ -104,7 +104,8 @@ func TestTheListingSaysHowItMayBeOrdered(t *testing.T) {
 		fields = append(fields, offered.Field)
 	}
 
-	require.Equal(t, []string{sortByUrgency, sortByName, sortByModel, sortByState, sortBySeen, sortByID}, fields)
+	require.Equal(t,
+		[]string{sortByUrgency, sortByName, sortByModel, sortByState, sortBySeen, sortByID, sortByCamera}, fields)
 	require.Equal(t, sortByName, page.Sort)
 	require.Equal(t, orderDescending, page.Order)
 }

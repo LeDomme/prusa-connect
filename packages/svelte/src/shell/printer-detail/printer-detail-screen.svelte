@@ -306,6 +306,10 @@
       @apply px-panel-padding-mobile @lg/card:px-panel-padding;
     }
 
+    > :global([data-slot='card-content'][data-part='camera-body']) {
+      @apply @max-lg/card:px-2;
+    }
+
     > :global(
       :is([data-slot='card-header'], [data-slot='card-content']):first-child
     ) {
@@ -314,6 +318,14 @@
 
     > :global([data-slot='card-content']:last-child) {
       @apply pb-panel-padding-mobile @lg/card:pb-panel-padding;
+    }
+
+    > :global([data-slot='card-header'][data-part='camera-header']) {
+      @apply @max-lg/card:p-2;
+    }
+
+    > :global([data-slot='card-content'][data-part='camera-body']:last-child) {
+      @apply @max-lg/card:pb-2;
     }
   }
 </style>

@@ -232,6 +232,16 @@ No api credential has that id.
 - **parameters** `credential`
 - **what to do** List your credentials and use an id from the listing. A revoked credential is gone and needs no second revocation.
 
+### `core.auth/CROSS_ORIGIN_REFUSED` {#core-auth-cross-origin-refused}
+
+A page on another origin sent a write.
+
+- **status** `403`
+- **retryable** no
+- **occurrence detail** shown
+- **parameters** `method`, `path`
+- **what to do** Send it from a page this server serves, or add the page's origin under Settings, allowed origins. A client that is not a browser sends no Origin header and is not refused.
+
 ### `core.auth/DECLARATION_REFUSED` {#core-auth-declaration-refused}
 
 The extension may not declare a permission on that object.
@@ -271,6 +281,16 @@ The authorization graph could not be read.
 - **occurrence detail** redacted
 - **parameters** none
 - **what to do** Nothing the caller can do. Quote the trace id when reporting it.
+
+### `core.auth/HOST_REFUSED` {#core-auth-host-refused}
+
+This server serves no request with no credential to a name it does not know.
+
+- **status** `403`
+- **retryable** no
+- **occurrence detail** shown
+- **parameters** `name`
+- **what to do** Open the server by its IP address, then add this name under Settings, Server, Network, such as http://printers.example:8080. It can also go under core.api.allowed_origins in the configuration file. Until then the server refuses every client sent to this name, a browser or not, because a web page could have pointed the name at it.
 
 ### `core.auth/INVALID_DEVICE_NAME` {#core-auth-invalid-device-name}
 
@@ -1447,6 +1467,16 @@ The new release did not start, so the release it replaced runs again.
 - **occurrence detail** shown
 - **parameters** `name`, `version`, `declared`, `reason`
 - **what to do** Nothing of the update was kept: the files, the declaration and the grants are those of the release named declared, and a database of the module's own is as it was before, because a migration that fails is undone whole. reason says why the new release did not start, such as a migration that failed or a database a newer release migrated. Install a release that fixes it.
+
+### `core.resource/RELEASE_SOURCE_UNAVAILABLE` {#core-resource-release-source-unavailable}
+
+The server could not read the releases from GitHub.
+
+- **status** `502`
+- **retryable** yes
+- **occurrence detail** shown
+- **parameters** none
+- **what to do** Try again in a moment. If it keeps failing, check that this server can reach github.com and that core.upgrade.release_repository, when set, names a repository that exists.
 
 ### `core.resource/SAFE_MODE` {#core-resource-safe-mode}
 

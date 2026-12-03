@@ -14,9 +14,10 @@ import (
 
 // apiTLS is the certificate the API listener presents, or nil for plain HTTP.
 //
-// TLS 1.3 is the minimum. A browser reaches this listener, and every browser
-// in use supports 1.3. No device connects here, so no older version is
-// needed.
+// TLS 1.2 is the minimum, because PrusaSlicer 2.9 reaches this listener
+// through the PrusaSlicer 2 Connector and offers nothing newer. With TLS 1.2
+// the listener offers only ECDHE suites with AES-GCM or ChaCha20-Poly1305. Go
+// ignores the suite list for TLS 1.3.
 //
 // The pair is read again when either file changes, so a renewed certificate
 // reaches browsers without a restart, which would drop every printer
@@ -47,8 +48,18 @@ func apiTLS(ctx context.Context, logger *slog.Logger, cfg config.TLS) (*tls.Conf
 	// Certificates stays empty: certfile.Keypair.GetCertificate says why.
 	return &tls.Config{
 		GetCertificate: keypair.GetCertificate,
-		MinVersion:     tls.VersionTLS13,
-		NextProtos:     []string{"h2", "http/1.1"},
+		MinVersion:     tls.VersionTLS12,
+		// Every client PrusaSlicer 2.9 builds on (Schannel, Secure Transport,
+		// OpenSSL 1.1.0) offers one of these.
+		CipherSuites: []uint16{
+			tls.TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256,
+			tls.TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384,
+			tls.TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305_SHA256,
+			tls.TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256,
+			tls.TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384,
+			tls.TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305_SHA256,
+		},
+		NextProtos: []string{"h2", "http/1.1"},
 	}, nil
 }
 
@@ -70,7 +81,7 @@ func loadAPIKeypair(
 	// The names and the issuer tell a renewal apart from a leftover
 	// certificate. The keys are the ones the device listener's line uses.
 	logger.InfoContext(ctx, "the API listener serves TLS",
-		"certificate", cfg.Certificate, "min_version", "1.3",
+		"certificate", cfg.Certificate, "min_version", "1.2",
 		"dns_names", leaf.DNSNames,
 		"ip_addresses", leaf.IPAddresses,
 		"not_after", leaf.NotAfter.Format("2006-01-02"),

@@ -132,16 +132,20 @@
               : undefined,
             mono: true,
           },
-          {
-            id: 'pace',
-            label: t('printerCameras.info.pace'),
-            value:
-              camera.min_interval_ms === undefined
-                ? undefined
-                : t('printerCameras.info.seconds', {
-                    seconds: camera.min_interval_ms / 1000,
-                  }),
-          },
+          ...(type.includes('/') && camera.min_interval_ms === undefined
+            ? []
+            : [
+                {
+                  id: 'pace',
+                  label: t('printerCameras.info.pace'),
+                  value:
+                    camera.min_interval_ms === undefined
+                      ? undefined
+                      : t('printerCameras.info.seconds', {
+                          seconds: camera.min_interval_ms / 1000,
+                        }),
+                },
+              ]),
         ]
       : []),
     ...(pushUrl === undefined

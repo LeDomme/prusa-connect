@@ -68,12 +68,18 @@ func registerModulePlan(api huma.API, cfg Config) {
 			"A release no set of modules fits answers MODULE_DEPENDENCY_CONFLICT, which names who needs " +
 			"what. A module no index offers answers MODULE_DEPENDENCY_NOT_OFFERED. An installed module " +
 			"outside a range answers MODULE_DEPENDENCY_CONFLICT and names it, because an install never " +
-			"updates another module. It takes configure_resource, as install-module does.",
+			"updates another module. It takes the admin role on this server's organization and " +
+			"configure_resource on a resource kind, as install-module does.",
 		Tags:          []string{"resources"},
 		DefaultStatus: http.StatusOK,
 		Errors:        moduleInstallErrors,
 	}, func(ctx context.Context, in *modulePlanInput) (*modulePlanOutput, error) {
 		if err := requireModuleAdmin(ctx, cfg); err != nil {
+			return nil, err
+		}
+
+		// A plan feeds an install, so it takes what the install takes.
+		if err := requireOrgAdmin(ctx, cfg, "the modules this server installs"); err != nil {
 			return nil, err
 		}
 

@@ -38,13 +38,15 @@ import (
 
 type harness struct {
 	handler http.Handler
-	db      *sql.DB
-	store   *stock.Store
-	imp     *importer.Importer
-	live    *settings.Live
-	fleet   fleet
-	access  *access
-	seen    *seen
+	// data is the module's data directory, where the host stages an upload.
+	data   string
+	db     *sql.DB
+	store  *stock.Store
+	imp    *importer.Importer
+	live   *settings.Live
+	fleet  fleet
+	access *access
+	seen   *seen
 }
 
 // fleet is the printers as the follower last read them, by id.
@@ -156,7 +158,9 @@ func newHarness(t *testing.T, fetch importer.Fetch) harness {
 	t.Helper()
 
 	if fetch == nil {
-		fetch = func(context.Context) (io.ReaderAt, int64, error) { return nil, 0, errors.New("no network in tests") }
+		fetch = func(context.Context, importer.Report) (io.ReaderAt, int64, error) {
+			return nil, 0, errors.New("no network in tests")
+		}
 	}
 
 	db, grant := dbtest.SQLite(t)
@@ -167,11 +171,26 @@ func newHarness(t *testing.T, fetch importer.Fetch) harness {
 	asks := &access{roles: map[string]string{"user:alice": "operate"}}
 
 	listing := &seen{fleet: printers, access: asks}
+	data := t.TempDir()
 
 	return harness{
-		handler: routes.New(store, imp, fetch, live, printers, listing, asks),
-		seen:    listing,
-		db:      db, store: store, imp: imp, live: live, fleet: printers, access: asks,
+		handler: routes.New(
+			store,
+			imp,
+			routes.Sources{Download: fetch, DataDir: data, Uploads: true},
+			live,
+			printers,
+			listing,
+			asks,
+		),
+		data:   data,
+		seen:   listing,
+		db:     db,
+		store:  store,
+		imp:    imp,
+		live:   live,
+		fleet:  printers,
+		access: asks,
 	}
 }
 
@@ -235,7 +254,7 @@ func (h harness) seed(t *testing.T, packages int) {
 		})
 	}
 
-	if _, _, err := h.store.ReplaceCatalogue(context.Background(), snap, time.Now()); err != nil {
+	if _, _, err := h.store.ReplaceCatalogue(context.Background(), snap, time.Now(), nil); err != nil {
 		t.Fatalf("seed the catalogue: %v", err)
 	}
 }
@@ -574,14 +593,14 @@ func TestDownloadAnswers202AndThen409(t *testing.T) {
 	t.Parallel()
 
 	release := make(chan struct{})
-	h := newHarness(t, func(context.Context) (io.ReaderAt, int64, error) {
+	h := newHarness(t, func(context.Context, importer.Report) (io.ReaderAt, int64, error) {
 		<-release
 
 		return nil, 0, errors.New("the test let it go")
 	})
 
 	status, answer := h.send(t, "user:alice", http.MethodPost, "/catalogue/download", "")
-	if status != http.StatusAccepted || answer["loaded"] != false ||
+	if status != http.StatusAccepted || answer["loaded"] != false || answer["managed"] != false ||
 		answer["import"].(map[string]any)["phase"] != "running" {
 		t.Fatalf("the first download answered %d %v", status, answer)
 	}
@@ -896,8 +915,13 @@ func TestEditingAnAssignedSpoolIsRefused(t *testing.T) {
 		t.Errorf("the spool put on a second tool answered %d %v", status, answer)
 	}
 
+	// A person may correct its weight on the tool.
+	if status, answer = h.send(t, "user:alice", http.MethodPatch, "/spools/1", `{"remaining_weight_g":100}`); status !=
+		http.StatusOK || answer["remaining_weight_g"] != 100.0 {
+		t.Errorf("the weight of an assigned spool answered %d %v", status, answer)
+	}
+
 	for _, step := range []struct{ method, path, body string }{
-		{http.MethodPatch, "/spools/1", `{"remaining_weight_g":100}`},
 		{http.MethodPatch, "/spools/1", `{"archived":true}`},
 		{http.MethodDelete, "/spools/1", ""},
 		{http.MethodPost, "/spools/delete", `{"ids":[1]}`},
@@ -1266,6 +1290,36 @@ func TestAddReportedSpoolTakesOffWhatTheToolUsed(t *testing.T) {
 	}
 }
 
+// A tag with no actual weight, or one of 0 g, is weighed by its package's
+// nominal weight, and an actual weight wins over it. The tools show the same.
+func TestAddReportedSpoolTakesTheNominalWeight(t *testing.T) {
+	t.Parallel()
+
+	h := newHarness(t, nil)
+	h.seed(t, 0)
+
+	for tag, actual := range map[string]*float64{"tag-1": nil, "tag-2": new(800.0), "tag-3": new(0.0)} {
+		p := tagged("p-"+tag, "PLA", connectorapi.ReportedMaterial{
+			InstanceUUID: tag, FullWeight: actual, NominalFullWeight: new(1000.0),
+		})
+		p.Tools.Tools["0"].ConsumedWeight = new(595.0)
+		h.fleet[p.ID] = p
+	}
+
+	for device, full := range map[string]float64{"p-tag-1": 1000, "p-tag-2": 800, "p-tag-3": 1000} {
+		_, view := h.send(t, "user:alice", http.MethodGet, "/printers/"+device+"/tools", "")
+		if got := view["tools"].([]any)[0].(map[string]any)["reported"].(map[string]any); got["full_weight_g"] != full ||
+			got["consumed_weight_g"] != 595.0 {
+			t.Errorf("the tools of %s report %v, want %v g full and 595 g used", device, got, full)
+		}
+
+		status, answer := h.send(t, "user:alice", http.MethodPost, "/printers/"+device+"/tools/0/spool", "")
+		if status != http.StatusOK || answer["full_weight_g"] != full || answer["remaining_weight_g"] != full-595 {
+			t.Errorf("adding the spool on %s answered %d %v, want %v g full", device, status, answer, full)
+		}
+	}
+}
+
 func TestEverySpoolInStockIsOneRead(t *testing.T) {
 	t.Parallel()
 
@@ -1400,7 +1454,8 @@ func TestASpoolsPrinterIsHiddenBeforeThePrintersAreListed(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	h.handler = routes.New(h.store, h.imp, nil, h.live, unlisted{}, &seen{access: h.access}, h.access)
+	h.handler = routes.New(h.store, h.imp, routes.Sources{DataDir: h.data}, h.live, unlisted{},
+		&seen{access: h.access}, h.access)
 
 	tool := func(who string) map[string]any {
 		_, page := h.send(t, who, http.MethodGet, "/spools", "")

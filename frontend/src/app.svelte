@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { untrack } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import { browserStorage, forgetRemembered, theme } from '@prusa/connect-ui';
   import { operationTable } from '@prusa/connect';
   import {
@@ -45,12 +45,14 @@
 
   import { client, onRefusal } from './lib/client';
   import { isolateModuleTabs } from './lib/isolation';
+  import AppWaiting from './lib/app-waiting.svelte';
   import { isEmbedded } from './lib/embed';
+  import { hostOf } from './lib/host';
   import EmbedFrame from './lib/embed-frame.svelte';
   import FirstRun from './lib/first-run.svelte';
   import { saveBlob } from './lib/download';
   import { entries, log, navigate } from './lib/log';
-  import { APP_NAMESPACE, chooseLocale } from './lib/i18n';
+  import { APP_NAMESPACE, applyDefaultLocale, chooseLocale } from './lib/i18n';
   import {
     extensionDetailHref,
     moduleNav,
@@ -136,6 +138,19 @@
     if (failed === screen) reset();
   });
   const settings = new AppSettings(client);
+  // The settings take no credential, so they are read before anybody signs
+  // in: the sign-in screen draws in this deployment's language too. Every
+  // read applies the server's language, which gives way to one this browser
+  // already chose; a read that failed leaves the language as it is.
+  const readSettings = async (): Promise<void> => {
+    await settings.read();
+    if (useServerAppearance && settings.error === undefined) {
+      applyDefaultLocale(settings.defaultLanguage);
+    }
+  };
+  onMount(() => {
+    void readSettings();
+  });
 
   // A skin an older build left in this browser's storage is deleted.
   forgetRemembered(browserStorage(), 'skin');
@@ -384,6 +399,9 @@
     get fractalStores() {
       return person.fractalStores;
     },
+    get fractalPrinters() {
+      return person.fractalPrinters;
+    },
     transfers: person.transfers,
     get printerStorages() {
       return person.printerStorages;
@@ -478,7 +496,12 @@
   // Nothing is fetched until there is a session to fetch it with. When
   // another person signs in from another tab, this runs again for them.
   whileSignedIn(session, () => {
-    void settings.read();
+    // The read on mount answers for everybody: this joins it while it is out,
+    // and tries again only when it failed.
+    void (async () => {
+      if (!settings.asked) await readSettings();
+      if (settings.error !== undefined) await readSettings();
+    })();
     void appVersion.load();
     // The bell names a printer asking to join by its model.
     void deviceModels.read();
@@ -624,8 +647,9 @@
 {/snippet}
 
 <svelte:boundary onerror={logCrash}>
-  {#if !session.setupAsked || session.status === 'unknown'}
-    <!-- Neither question has been answered yet. -->
+  {#if !session.setupAsked || session.status === 'unknown' || (useServerAppearance && !settings.asked)}
+    <!-- Neither question has been answered yet, or the language and the
+         theme of this deployment are not known yet. -->
   {:else if firstRun}
     <FirstRun
       flow={setupFlow}
@@ -637,6 +661,11 @@
       onfinish={async (
         credentials: { username: string; password: string } | undefined,
       ) => {
+        // The first run restarted the server with its new settings, and the
+        // page did not reload: the title, the language, the printer address
+        // and the rest are read again before the frame draws. They are read
+        // before signing in, so a read that fails is tried again at sign-in.
+        await readSettings();
         if (credentials !== undefined) {
           await session.signIn(credentials.username, credentials.password);
         }
@@ -644,6 +673,8 @@
         await session.read();
       }}
     />
+  {:else if session.status === 'signed-out' && bridge !== undefined && hostOf(window)?.name === 'app'}
+    <EmbedFrame><AppWaiting stale={slicerStale} /></EmbedFrame>
   {:else if session.status === 'signed-out' && bridge !== undefined}
     <EmbedFrame><SlicerWaiting stale={slicerStale} /></EmbedFrame>
   {:else if session.status === 'signed-out'}
@@ -688,7 +719,10 @@
       principal={session.principal?.name ?? session.principal?.id}
       principalDetail={session.principal?.email}
       onSignOut={() => {
-        void session.signOut();
+        void session.signOut().then(() => {
+          const shownBy = hostOf(window);
+          if (shownBy?.name === 'app') shownBy.post({ action: 'LOGOUT' });
+        });
       }}
     >
       {#snippet banner()}

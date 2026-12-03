@@ -108,6 +108,31 @@ describe('why the sign-in is showing', () => {
     expect(session.ended).toBe('refused');
   });
 
+  it('an open server that refuses the name keeps the refusal to show', async () => {
+    const client = {
+      ...stubAuth().client,
+      getPrincipal: () =>
+        Promise.reject(new StubApiError('core.auth/HOST_REFUSED', 403)),
+    };
+    const session = new Session(client);
+
+    await session.read();
+    flushSync();
+
+    expect(session.status).toBe('signed-out');
+    expect(session.error).toMatchObject({ code: 'core.auth/HOST_REFUSED' });
+  });
+
+  it('a plain sign-out refusal shows no error', async () => {
+    const { client } = stubAuth();
+    const session = new Session(client);
+
+    await session.read();
+    flushSync();
+
+    expect(session.error).toBeUndefined();
+  });
+
   it('a person who signs out is told they signed out', async () => {
     const { client } = stubAuth();
     const session = new Session(client);

@@ -24,7 +24,6 @@
   "printerDetailFiles.reading.elapsed": "{seconds} hasta ahora",
   "printerDetailFiles.reading.note": "La impresora está leyendo esta carpeta. Puede tardar un rato.",
   "printerDetailFiles.replace.confirm": "Reemplazar",
-  "printerDetailFiles.replace.note": "Se borra el archivo de la impresora y se envía este en su lugar.",
   "printerDetailFiles.replace.title": "Ya hay un archivo llamado {name} en esta impresora. ¿Qué debe ocurrir?",
   "printerDetailFiles.refresh": "Volver a leer la carpeta",
   "printerDetailFiles.retry": "Reintentar",
@@ -35,7 +34,7 @@
   "setupWizard.admission.ask.note": "Apruebas cada impresora nueva con su código. Es la opción segura.",
   "setupWizard.admission.ask.title": "Preguntarme primero",
   "setupWizard.admission.lead": "Una impresora que se conecta por primera vez muestra un código en su pantalla.",
-  "setupWizard.admission.open.note": "Una impresora se une en cuanto se conecta. Elige esto solo en una red de confianza.",
+  "setupWizard.admission.open.note": "Una impresora se une en cuanto se conecta, y nada comprueba qué impresora es. Cualquiera en la red puede conectarse en lugar de una de tus impresoras. Elige esto solo en una red de confianza.",
   "setupWizard.admission.open.title": "Dejar entrar a todas",
   "setupWizard.admission.title": "¿Cómo se une una impresora nueva?",
   "setupWizard.aside.tagline": "Tus impresoras, en tu propio servidor.",
@@ -373,5 +372,8 @@
   "setupWizard.welcome.pointLocal": "Tus impresoras y archivos se quedan en tu red.",
   "setupWizard.welcome.pointTime": "La configuración dura unos dos minutos.",
   "setupWizard.welcome.start": "Empezar la configuración",
-  "setupWizard.welcome.title": "Te damos la bienvenida a Prusa Connect"
+  "setupWizard.welcome.title": "Te damos la bienvenida a Prusa Connect",
+  "addPrinter.wait.replaces.title": "Esta impresora ya está aquí como {printer}",
+  "addPrinter.wait.replacesUnnamed.title": "Esta impresora ya está en este servidor",
+  "addPrinter.wait.replaces.note": "Apruébala solo si pediste a la impresora que se uniera otra vez, por ejemplo tras un restablecimiento de fábrica. Al aprobarla, la impresora pierde el acceso que tiene ahora."
 }

@@ -7,6 +7,9 @@ import (
 	"example.com/prusa/moonraker/moonrakersim"
 )
 
+// TestKlippyDisconnectEndsSessionForRedial proves that a Klippy restart ends
+// the session, and that the next session subscribes again and follows the
+// machine.
 func TestKlippyDisconnectEndsSessionForRedial(t *testing.T) {
 	t.Parallel()
 

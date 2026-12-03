@@ -237,7 +237,28 @@ func (s *Service) Event(name, event string, payload []byte) {
 		return
 	}
 
-	s.store.Note(name, func(seen *store.Seen) { seen.Status = &status })
+	s.store.Note(name, func(seen *store.Seen) {
+		status.TimelapseSince = timelapseSince(seen, status.Timelapse)
+		seen.Status = &status
+	})
+}
+
+// timelapseSince is when the camera's timelapse started, as far as the module
+// knows: the moment of the first status that read it running. The camera does
+// not report that moment. It is kept in memory with the rest of the status, so
+// a restart of the module loses it and the next status starts the count again.
+//
+// seen is what the camera reported before this status, with LastSeen already
+// moved to now.
+func timelapseSince(seen *store.Seen, running bool) time.Time {
+	switch {
+	case !running:
+		return time.Time{}
+	case seen.Status != nil && seen.Status.Timelapse:
+		return seen.Status.TimelapseSince
+	default:
+		return seen.LastSeen
+	}
 }
 
 // keepFeatures stores what the camera said it can do, so a restart of the

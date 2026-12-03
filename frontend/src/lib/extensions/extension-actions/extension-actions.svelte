@@ -1,6 +1,8 @@
 <!--
   What a person can do with one module of the listing: the one act its state
   calls for as a button, and the rest in the row's menu.
+  Install and update are greyed for a person who is no organization
+  administrator, because only one may install.
 
   Installing, updating and removing are asked through the page's one dialog,
   which says what the person agrees to. A person the server would refuse is
@@ -72,6 +74,9 @@
     ).kind !== 'none',
   );
   const installable = $derived(row.offer !== undefined && allowed);
+  // Installing and updating take an organization administrator. The button
+  // stays, greyed, and the page says why.
+  const installLocked = $derived(catalogue.mayAdministerOrg === false);
   const removable = $derived(
     removableOf(row, catalogue.mayConfigure(row.kind)),
   );
@@ -89,7 +94,7 @@
     <Button
       size="sm"
       class="min-h-7 max-w-full min-w-0 py-1.5"
-      disabled={blocked}
+      disabled={blocked || installLocked}
       data-part="install"
       onclick={() => {
         ask(row, 'install');
@@ -106,7 +111,7 @@
     <Button
       size="sm"
       class="min-h-7 max-w-full min-w-0 py-1.5"
-      disabled={blocked}
+      disabled={blocked || installLocked}
       data-part="update"
       onclick={() => {
         ask(row, 'update');

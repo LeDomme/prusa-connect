@@ -5,6 +5,7 @@
 <script lang="ts">
   import {
     DeviceAdministration,
+    CameraSettings,
     FLEET_REFRESH_FLOOR_MS,
   } from '@prusa/connect-ui/data';
   import { FEATURES, homeOn } from '@prusa/connect-ui/domain';
@@ -20,6 +21,7 @@
   import { client } from '../client';
   import { PATHS, printersTaggedHref, tagsOf } from '../routes';
   import type { AppContext } from '../screens';
+  import CameraWorkspace from './camera-workspace.svelte';
 
   let { ctx }: { ctx: AppContext } = $props();
 
@@ -58,6 +60,15 @@
   // Every camera this person may see, in one request. A tile asks the store
   // for the address of a frame and the browser loads it.
   const cameras = $derived(ctx.cameras);
+  // The declared cameras, which the camera workspace changes.
+  const cameraSettings = new CameraSettings(client, {
+    afterWrite: async () => {
+      await cameras.load();
+    },
+  });
+  onMount(() => {
+    void cameraSettings.load();
+  });
 
   // The whole fleet, for how many printers there are. The frame builds the
   // store and never loads it, because the screen that draws the devices is
@@ -94,9 +105,21 @@
   $effect(() => watchCameras(cameras, FLEET_REFRESH_FLOOR_MS));
   $effect(() => cameras.follow(fleet));
 
-  // One camera per printer: the first the server lists for it. A printer with
-  // none answers undefined, and the tile draws its own artwork.
+  // The camera wall groups all cameras by the printer they watch.
   const snapshots = {
+    workspace: cameraWorkspace,
+    feedsFor: (deviceId: string): readonly CameraFeed[] =>
+      cameras.items
+        .filter((row) => row.device_id === deviceId)
+        .map((camera) => ({
+          camera,
+          pictures: {
+            still: cameras.stillUrl(camera),
+            live: camera.stream ? cameras.streamUrl(camera.name) : undefined,
+          },
+          watch: (camera, offer, signal) =>
+            cameras.watch(camera, offer, signal),
+        })),
     feedFor: (deviceId: string): CameraFeed | undefined => {
       const found = cameras.serving.find((row) => row.device_id === deviceId);
       if (found === undefined) return undefined;
@@ -127,6 +150,17 @@
 
 {#snippet rowEnd(deviceId: string)}
   <SlotOutlet screen="printers" name="device-row" {deviceId} />
+{/snippet}
+
+{#snippet cameraWorkspace(feed: CameraFeed)}
+  <CameraWorkspace
+    {feed}
+    settings={cameraSettings}
+    pushUrlOf={(name: string) => cameras.pushUrl(name)}
+    go={(path: string) => {
+      ctx.go(path);
+    }}
+  />
 {/snippet}
 
 <!-- The device's record decides whether a line with a devices selector is

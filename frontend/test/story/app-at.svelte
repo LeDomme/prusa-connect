@@ -9,6 +9,7 @@
 <script lang="ts">
   import type { RouterNavigation } from '@prusa/connect-ui/router';
   import { onDestroy } from 'svelte';
+  import { SvelteMap } from 'svelte/reactivity';
 
   import App from '../../src/app.svelte';
   import { type FleetSize, installApi, type Overrides } from './api';
@@ -39,14 +40,13 @@
   };
 
   // Extension details read their query directly from the preview document.
+  const previewKeys = ['id', 'viewMode', 'globals', 'args'];
   let appQuery = new URLSearchParams();
   const showQuery = (next: URLSearchParams): void => {
     const preview = new URL(location.href);
     for (const key of appQuery.keys()) preview.searchParams.delete(key);
     appQuery = new URLSearchParams(
-      [...next].filter(
-        ([key]) => !['id', 'viewMode', 'globals', 'args'].includes(key),
-      ),
+      [...next].filter(([key]) => !previewKeys.includes(key)),
     );
     for (const [key, value] of appQuery)
       preview.searchParams.append(key, value);
@@ -56,6 +56,11 @@
   };
 
   const previewNavigation = (at: string): RouterNavigation => {
+    const previewDocument = new URL(location.href);
+    const popListeners = new SvelteMap<
+      (event: Event) => void,
+      (event: Event) => void
+    >();
     let address = new URL(at, location.origin);
     showQuery(address.searchParams);
     const move = (_data: unknown, _unused: string, next: string): void => {
@@ -78,9 +83,35 @@
       scrollToTop: () => globalThis.scrollTo(0, 0),
       addEventListener: (type, listener) => {
         if (type === 'click') globalThis.addEventListener(type, listener);
+        else {
+          // Module actions use the browser's history directly. Keep their
+          // app route, then put the Storybook document back in the address bar.
+          const follow = (event: Event): void => {
+            const requested = new URL(location.href);
+            const pathname =
+              requested.pathname === previewDocument.pathname
+                ? address.pathname
+                : requested.pathname;
+            for (const key of previewKeys) requested.searchParams.delete(key);
+            address = new URL(
+              pathname + requested.search + requested.hash,
+              location.origin,
+            );
+            history.replaceState(history.state, '', previewDocument);
+            showQuery(address.searchParams);
+            listener(event);
+          };
+          popListeners.set(listener, follow);
+          globalThis.addEventListener(type, follow);
+        }
       },
       removeEventListener: (type, listener) => {
         if (type === 'click') globalThis.removeEventListener(type, listener);
+        else {
+          const follow = popListeners.get(listener);
+          if (follow) globalThis.removeEventListener(type, follow);
+          popListeners.delete(listener);
+        }
       },
     };
   };

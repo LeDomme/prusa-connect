@@ -185,6 +185,10 @@ type devices struct {
 	// removed. Nil removes none.
 	dropCameras func(ctx context.Context, printer string)
 
+	// cameras lists the cameras a caller may see, which tells the camera order
+	// which printers have one. Nil lists none.
+	cameras func(ctx context.Context, principal string) ([]httpapi.Camera, error)
+
 	mu       sync.Mutex
 	entries  map[string]*device
 	departed map[string]*device

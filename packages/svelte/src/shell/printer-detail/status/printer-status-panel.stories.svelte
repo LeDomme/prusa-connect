@@ -6,6 +6,7 @@
   import { fakeDevice } from '../../../test/fakes';
   import type { Camera } from '../../../data';
   import type { CameraFeed } from '../../printer-cameras';
+  import CameraStage from '../../printer-cameras/camera-stage.svelte';
   import type { PrinterHistorySource, PrintRow } from '../info/types';
   import type { TelemetrySource } from '../types';
   import PrinterStatusPanel from './printer-status-panel.svelte';
@@ -790,4 +791,28 @@
     {telemetry}
     {commands}
   />
+</Story>
+
+<Story name="Compact camera workspace" asChild>
+  <PrinterStatusPanel
+    device={printing('PRINTING')}
+    {telemetry}
+    {commands}
+    now={NOW}
+    camera={LIVE_FEED}
+  >
+    {#snippet cameraWorkspace(feed: CameraFeed)}
+      <CameraStage
+        {...feed}
+        overview
+        alt={feed.camera.name}
+        declared={undefined}
+        deviceId="p0"
+        writable={false}
+        busy={false}
+        onSave={() => undefined}
+        onOpenDetail={() => undefined}
+      />
+    {/snippet}
+  </PrinterStatusPanel>
 </Story>

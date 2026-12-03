@@ -319,11 +319,21 @@
   />
 </Story>
 
-<!-- A reading below zero: X and Y are off, and the panel says why. -->
+<!-- No number for X: X and Y are off, and the panel says why. -->
 <Story name="Coordinates With No Usable Position" asChild>
   <PrinterControlsPanel
     device={withPlate('IDLE')}
-    telemetry={readings({ '/axis/x': -2 })}
+    telemetry={readings({ '/axis/x': Number.NaN })}
+    {commands}
+  />
+</Story>
+
+<!-- Homed just past the plate, as an MK4 at X −1, Y −4: the controls stay
+     on, and the nozzle is drawn on the plate's corner. -->
+<Story name="Coordinates Past The Plate" asChild>
+  <PrinterControlsPanel
+    device={withPlate('IDLE')}
+    telemetry={readings({ '/axis/x': -1, '/axis/y': -4 })}
     {commands}
   />
 </Story>

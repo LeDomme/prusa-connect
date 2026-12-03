@@ -28,9 +28,21 @@ own (SQLite or Postgres, the operator's choice at install).
   one on a tool cannot be archived. Unticking Archived brings it back and
   clears the reason and note. A printer that reads its NFC tag brings it back
   too.
-- **Upload ZIP** (loading the catalogue from a file) comes with a later Core.
-  A module request body is capped at 1 MiB today, and a catalogue ZIP does not
-  fit. Until then the module downloads it itself.
+- **Upload ZIP.** On a server with no internet, a person downloads the
+  catalogue ZIP on a computer that has internet. They upload it from the
+  Catalogue tab, or send it as the body of `POST /catalogue/upload`.
+  The host writes the body to the data directory, up to the limit the
+  operator approved for the route (64 MiB asked), and the module imports it
+  from there. The install and every update grant the route. An instance
+  whose config leaves it out of `service.staged_routes` refuses an upload
+  with `materials/UPLOAD_NOT_APPROVED`.
+- **A catalogue file in the config.** `catalogue_path` names a catalogue ZIP
+  on the server's disk. The module imports it each time it starts, and a
+  catalogue that has not changed is skipped. To update, replace the file and
+  restart the module. While `catalogue_path` is set, the download and the
+  upload are refused with `materials/CATALOGUE_MANAGED`, because the next
+  start would replace what they loaded. In Kubernetes, a ConfigMap holds at
+  most 1 MiB and the ZIP is larger, so use the upload or a mounted volume.
 
 Its namespace is `com.github.aux.prusa3d.materials`, derived by the host from the repository
 address `github.com/prusa3d/materials`. You never write the namespace: every address the module
@@ -123,6 +135,7 @@ arrives. A key the manifest does not name is refused before the process starts.
 | `max_spools` | int | `2000` | How many spools the module holds before it refuses to add another. |
 | `catalogue_url` | string | `https://github.com/OpenPrintTag/openprinttag-database/archive/refs/heads/main.zip` | The https address the OpenPrintTag catalogue ZIP is downloaded from. |
 | `catalogue_ca` | string | `` | A PEM file the catalogue download trusts beside the system roots. |
+| `catalogue_path` | string | `` | A catalogue ZIP on this server's disk, imported each time the module starts. |
 
 ```yaml
 resources:
@@ -142,7 +155,9 @@ of its own, so the run needs no network.
 - Search folds case for ASCII letters only on SQLite, whose `lower()` knows no
   more. `Prusament PLA` matches `prusament pla`, and `Šedá` matches `Šedá`,
   but `Ž` does not match `ž`. Postgres folds the whole alphabet.
-- Every request and response body is at most 1 MiB, and a list answers at most
+- Every request and response body is at most 1 MiB. The exception is the
+  body of `POST /catalogue/upload`, which the host writes to disk up to the
+  limit the operator approved. A list answers at most
   100 rows, as does a material's spools. Adding spools answers their ids, not
   the spools. A text a person writes is at most 200 bytes, notes 2000, with
   no control character but a tab or a line break.
@@ -213,9 +228,18 @@ Materials, which creates a spool with the tag's UUID and the source `printer`.
 A tag that a spool already carries adds nothing. A manual spool of the same
 material can be merged into it. The printer's spool keeps its UUID and takes
 the location and the notes of the other spool where it has none. A spool on a
-tool cannot be deleted or ticked until it is unassigned. Its notes and its
-location still change, but not its weight or its archive: the printer counts
-its weight down.
+tool cannot be deleted, archived or ticked until it is unassigned. Its notes,
+its location and its weight still change. The printer counts its weight down
+from the weight a person types.
+
+The spool's full weight comes from the tag: its actual weight, else the nominal
+weight of its package. A core reports the nominal weight from the release after
+0.1.0. A tag that carries neither takes the nominal weight of the catalogue
+package the tag names. With none of these, the weight is unknown, and the
+tile, the spool's row and the spool picker say so instead of 0 g. A person
+types the weight left, and the spool's full weight is then that weight and the
+grams the printer counted used. A spool added at 0 g before its printer
+reported a weight takes that weight when the printer next reports its tag.
 
 A printer can leave the host, or lose a tool, while the module is not following
 it. Its spools then stay on a tool that is gone, and so does a deleted

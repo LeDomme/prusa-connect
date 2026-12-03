@@ -54,6 +54,7 @@ export type StorageClient = Pick<
   | 'statStorageEntry'
   | 'uploadStorageObject'
   | 'deleteStorageEntry'
+  | 'deleteStorageEntries'
   | 'moveStorageEntry'
   | 'createStorageFolder'
 > &
@@ -199,6 +200,26 @@ export const deleteStorageEntry = (
   path: string,
 ): Promise<void> =>
   client.deleteStorageEntry({ path: { storage }, query: { path } });
+
+/**
+ * The most paths one request may name. It copies `maxItems:"1000"` on `Paths`
+ * in `internal/transport/http/httpapi/storagechanges.go`.
+ */
+export const DELETE_BATCH = 1000;
+
+/**
+ * Removes several files and folders in one request. The core tries every path,
+ * and a partial failure names none of the paths it kept.
+ */
+export const deleteStorageEntries = (
+  client: StorageClient,
+  storage: string,
+  paths: readonly string[],
+): Promise<void> =>
+  client.deleteStorageEntries({
+    path: { storage },
+    body: { paths: [...paths] },
+  });
 
 /**
  * Moves one entry inside one storage. Both paths are relative to that

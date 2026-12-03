@@ -36,6 +36,7 @@ export const operationTable = {
   "unstar-material": { id: "unstar-material", method: "DELETE", path: "/api/v1/modules/com.github.aux.prusa3d.materials/favourites/{uuid}", response: "none", anonymous: false },
   "update-custom-material": { id: "update-custom-material", method: "PATCH", path: "/api/v1/modules/com.github.aux.prusa3d.materials/custom-materials/{uuid}", body: "application/json", response: "json", anonymous: false },
   "update-spool": { id: "update-spool", method: "PATCH", path: "/api/v1/modules/com.github.aux.prusa3d.materials/spools/{id}", body: "application/json", response: "json", anonymous: false },
+  "upload-catalogue": { id: "upload-catalogue", method: "POST", path: "/api/v1/modules/com.github.aux.prusa3d.materials/catalogue/upload", body: "application/octet-stream", response: "json", anonymous: false },
 } as const satisfies Record<string, Operation>;
 
 /** The routes of module com.github.aux.prusa3d.materials, one method per operation, bound to one transport. */
@@ -393,6 +394,19 @@ export interface Operations {
     },
     signal?: AbortSignal,
   ): Promise<operations["update-spool"]["responses"][200]["content"]["application/json"]>;
+
+  /**
+   * POST /api/v1/modules/com.github.aux.prusa3d.materials/catalogue/upload
+   *
+   * Upload the catalogue
+   */
+  uploadCatalogue(
+    request: {
+      body: RequestInit["body"];
+      onProgress?: (sent: number, total: number) => void;
+    },
+    signal?: AbortSignal,
+  ): Promise<operations["upload-catalogue"]["responses"][202]["content"]["application/json"]>;
 }
 
 /** bindOperations closes every operation over the transport that sends it. */
@@ -428,5 +442,6 @@ export function bindOperations(transport: Transport): Operations {
     unstarMaterial: (request, signal) => transport.call(operationTable["unstar-material"], request, signal),
     updateCustomMaterial: (request, signal) => transport.call(operationTable["update-custom-material"], request, signal),
     updateSpool: (request, signal) => transport.call(operationTable["update-spool"], request, signal),
+    uploadCatalogue: (request, signal) => transport.call(operationTable["upload-catalogue"], request, signal),
   };
 }

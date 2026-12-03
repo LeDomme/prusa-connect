@@ -154,5 +154,4 @@ The other refusals are the Go packages' tests. Each run:
 
 Everything goes under `bin/prusaslicer3-connector`. The demos take the first free
 ports from 18598 (HTTP) and 18643 (HTTPS).
-`PRUSASLICER3_CONNECTOR_PORT` and `PRUSASLICER3_CONNECTOR_TLS_PORT` move them. The program sends its HTTP requests itself, because the curl of macOS
-speaks no TLS 1.3.
+`PRUSASLICER3_CONNECTOR_PORT` and `PRUSASLICER3_CONNECTOR_TLS_PORT` move them. The program sends its HTTP requests itself.

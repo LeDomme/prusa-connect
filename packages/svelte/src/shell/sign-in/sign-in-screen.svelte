@@ -113,7 +113,10 @@
           {#if fault !== undefined}
             <FaultAlert {fault} />
           {/if}
-          {#if redirectProvider !== undefined}
+          {#if fault?.code === 'core.auth/HOST_REFUSED'}
+            <!-- An open server refused the name this page was opened by. It
+                 has no accounts, so the fault's own text is the way on. -->
+          {:else if redirectProvider !== undefined}
             <Button
               class="w-full"
               disabled={busy}

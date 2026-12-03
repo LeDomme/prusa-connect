@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -375,6 +376,43 @@ func TestAFileInfoForOneFileCarriesWhatTheSlicerWrote(t *testing.T) {
 				t.Errorf("read model %q, layer %v, material %q; want %q, %v, %q",
 					got.PrinterModel, got.LayerHeightMM, got.Material,
 					tc.want.PrinterModel, tc.want.LayerHeightMM, tc.want.Material)
+			}
+		})
+	}
+}
+
+// The firmware passes objects_info on as text, and the driver keeps the value
+// whole for the host to parse.
+func TestAFileInfoForOneFileCarriesItsObjectOutlines(t *testing.T) {
+	t.Parallel()
+
+	const outlines = `{"objects":[{"name":"Cube","polygon":[[10,10],[20,10],[20,20]]}]}`
+
+	cases := []struct {
+		name   string
+		header string
+		want   string
+	}{
+		{name: "as the firmware sends it", header: `"objects_info":` + strconv.Quote(outlines), want: outlines},
+		{name: "as an object", header: `"objects_info":` + outlines, want: outlines},
+		{name: "absent", header: `"layer_height":0.2`},
+		{name: "a type nobody writes", header: `"objects_info":[1,2]`},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			payload := json.RawMessage(`{"event":"FILE_INFO","data":{"path":"/usb/part.bgcode",` +
+				`"type":"PRINT_FILE","size":10,` + tc.header + `}}`)
+
+			listing, ok := listingFrom(payload)
+			if !ok {
+				t.Fatal("a FILE_INFO for one file was not read as a listing")
+			}
+
+			if got := listing.Directory.ObjectsInfo; got != tc.want {
+				t.Errorf("read objects_info %q, want %q", got, tc.want)
 			}
 		})
 	}

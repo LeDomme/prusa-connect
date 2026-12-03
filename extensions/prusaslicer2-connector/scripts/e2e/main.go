@@ -169,7 +169,11 @@ func newGate(given settings) (*gate, error) {
 			return nil, errors.New("-ca holds no PEM certificate")
 		}
 
-		tlsConfig = &tls.Config{RootCAs: pool, ServerName: base.Hostname(), MinVersion: tls.VersionTLS12}
+		// PrusaSlicer 2.9 speaks TLS 1.2 at most, so the checks do too.
+		tlsConfig = &tls.Config{ //nolint:gosec // mimics PrusaSlicer 2.9, which speaks TLS 1.2 at most
+			RootCAs: pool, ServerName: base.Hostname(),
+			MinVersion: tls.VersionTLS12, MaxVersion: tls.VersionTLS12,
+		}
 	}
 
 	g.transport = &http.Transport{TLSClientConfig: tlsConfig}

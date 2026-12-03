@@ -1,8 +1,6 @@
 <!-- This screen lists the printers, however many this server holds. -->
 <script lang="ts">
   import ArchiveIcon from '@lucide/svelte/icons/archive';
-  import ArrowDownIcon from '@lucide/svelte/icons/arrow-down';
-  import ArrowUpIcon from '@lucide/svelte/icons/arrow-up';
   import InboxIcon from '@lucide/svelte/icons/inbox';
   import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
   import PlusIcon from '@lucide/svelte/icons/plus';
@@ -26,15 +24,11 @@
     type ListField,
     ListingNoMatch,
     ListingSearch,
+    ListingSort,
     ListingState,
     ListingToolbar,
     PageHeader,
     Pager,
-    Select,
-    SelectContent,
-    SelectItem,
-    SelectTrigger,
-    SelectValue,
     Skeleton,
     Toggle,
     viewModes,
@@ -42,6 +36,7 @@
   import FleetIssueSummary from './fleet-issue-summary.svelte';
   import { browserStore, inHeldOrder, printerRowOf } from './presentation';
   import PrinterCard from './printer-card.svelte';
+  import { packCameraRows } from './camera-order';
   import PrinterFrame from './printer-frame.svelte';
   import PrintersListing from './printers-listing.svelte';
   import type {
@@ -68,10 +63,12 @@
   }: PrintersScreenProps = $props();
 
   type SortField = FleetListingSource['sorts'][number]['field'];
+  let frameSort = $state<{ field: string; order: 'asc' | 'desc' }>({
+    field: 'camera',
+    order: 'asc',
+  });
 
   const GRID = 'grid auto-rows-fr gap-6 grid-cols-printers';
-
-  const FRAME_GRID = 'grid auto-rows-fr grid-cols-frames gap-6';
 
   const SEARCH_DEBOUNCE_MS = 250;
 
@@ -89,6 +86,7 @@
   ];
 
   const SORT_LABEL_KEY: Record<SortField, string> = {
+    camera: 'printers.sort.cameraFirst',
     urgency: 'printers.sort.urgency',
     name: 'printers.sort.name',
     model: 'printers.sort.model',
@@ -96,11 +94,6 @@
     last_seen: 'printers.sort.last_seen',
     id: 'printers.sort.id',
   };
-
-  const ORDER_LABEL_KEY = {
-    asc: 'printers.sort.asc',
-    desc: 'printers.sort.desc',
-  } as const;
 
   // The strip owns severity, so it has no facet here.
   const FACET_LABEL_KEY: Partial<
@@ -171,7 +164,10 @@
   // Before the first answer nothing is advertised and the listing checks the
   // field itself; after it, a remembered field the server dropped is not sent.
   const sort = $derived.by(() => {
-    const held = listingState.sort;
+    const held =
+      listingState.view.value === 'frames' && cameras !== undefined
+        ? frameSort
+        : listingState.sort;
     if (held === undefined) return undefined;
     const offered =
       listing.sorts.length === 0 ||
@@ -250,7 +246,9 @@
   };
 
   const sortBy = (field: string, order: 'asc' | 'desc'): void => {
-    listingState.setSort(field, order);
+    if (listingState.view.value === 'frames' && cameras !== undefined)
+      frameSort = { field, order };
+    else listingState.setSort(field, order);
     listingState.setPage(0);
   };
 
@@ -304,16 +302,49 @@
   // picks one.
   const shownField = $derived(sort?.field ?? listing.sort);
   const shownOrder = $derived(sort?.order ?? listing.order ?? 'asc');
+  let frameColumns = $state(1);
+  // CSS dense placement changes visual order only; DOM order must match keyboard order.
+  const measureFrameColumns = (node: HTMLElement): (() => void) => {
+    const measure = (): void => {
+      frameColumns = Math.max(
+        1,
+        getComputedStyle(node).gridTemplateColumns.split(/\s+/).length,
+      );
+    };
+    const observer = new ResizeObserver(measure);
+    observer.observe(node);
+    measure();
+    return () => observer.disconnect();
+  };
+  const frameRows = $derived(
+    shownField === 'camera' && shownOrder === 'asc'
+      ? packCameraRows(
+          listingState.page,
+          frameColumns,
+          (row) =>
+            cameras?.feedsFor?.(row.id).length ??
+            (cameras?.feedFor(row.id) ? 1 : 0),
+        )
+      : listingState.page,
+  );
 
   const sortChoices = $derived(
-    listing.sorts.map(({ field, default_order }) => ({
-      value: field,
-      label: t(SORT_LABEL_KEY[field]),
-      order: default_order,
-    })),
-  );
-  const selectedSort = $derived(
-    sortChoices.find((choice) => choice.value === shownField),
+    listing.sorts
+      .filter(
+        ({ field }) =>
+          field !== 'camera' || listingState.view.value === 'frames',
+      )
+      .map(({ field, default_order }) => ({
+        field,
+        label: t(SORT_LABEL_KEY[field]),
+        order: default_order,
+        ...(field === 'camera' && {
+          directionLabels: {
+            asc: t('printers.sort.cameraFirst'),
+            desc: t('printers.sort.cameraLast'),
+          },
+        }),
+      })),
   );
 
   const shows = (field: PrinterFieldId): boolean =>
@@ -400,61 +431,13 @@
 {#snippet beforeControls()}
   {@render issueStrip()}
 
-  {#if listing.sorts.length > 0 && listingState.view.value !== 'table'}
-    <div class="flex items-center gap-1">
-      <Select
-        value={selectedSort?.value ?? ''}
-        onValueChange={(value: string) => {
-          const choice = sortChoices.find((one) => one.value === value);
-          if (choice !== undefined) sortBy(choice.value, choice.order);
-        }}
-        items={sortChoices}
-      >
-        <SelectTrigger
-          size="sm"
-          aria-label={t('printers.sort.label')}
-          class="w-fit"
-        >
-          <SelectValue placeholder={t('printers.sort.label')} />
-        </SelectTrigger>
-        <SelectContent aria-label={t('printers.sort.label')}>
-          {#each sortChoices as choice (choice.value)}
-            <SelectItem value={choice.value}>
-              {choice.label}
-            </SelectItem>
-          {/each}
-        </SelectContent>
-      </Select>
-
-      {#if selectedSort}
-        {@const choice = selectedSort}
-        <span
-          data-slot="table-sort-directions"
-          class="inline-flex items-stretch"
-        >
-          <!-- eslint-disable-next-line svelte/no-restricted-html-elements -- sort direction buttons outside a table head; no primitive draws them -->
-          <button
-            type="button"
-            aria-label={`${choice.label}: ${t(ORDER_LABEL_KEY.asc)}`}
-            aria-pressed={shownOrder === 'asc'}
-            onclick={() => sortBy(choice.value, 'asc')}
-            class="grid min-h-input-height min-w-sort-direction place-items-center rounded-sm text-muted-foreground outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring aria-pressed:text-control-on"
-          >
-            <ArrowUpIcon aria-hidden="true" class="size-4" />
-          </button>
-          <!-- eslint-disable-next-line svelte/no-restricted-html-elements -- sort direction buttons outside a table head; no primitive draws them -->
-          <button
-            type="button"
-            aria-label={`${choice.label}: ${t(ORDER_LABEL_KEY.desc)}`}
-            aria-pressed={shownOrder === 'desc'}
-            onclick={() => sortBy(choice.value, 'desc')}
-            class="grid min-h-input-height min-w-sort-direction place-items-center rounded-sm text-muted-foreground outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring aria-pressed:text-control-on"
-          >
-            <ArrowDownIcon aria-hidden="true" class="size-4" />
-          </button>
-        </span>
-      {/if}
-    </div>
+  {#if sortChoices.length > 0 && listingState.view.value !== 'table'}
+    <ListingSort
+      choices={sortChoices}
+      field={shownField}
+      order={shownOrder}
+      onSort={sortBy}
+    />
   {/if}
 {/snippet}
 
@@ -576,10 +559,29 @@
             }}
           />
         {:else if listingState.view.value === 'frames'}
-          <div class={FRAME_GRID}>
-            {#each listingState.page as row (row.id)}
-              <PrinterFrame {row} camera={cameras?.feedFor(row.id)} {rowEnd} />
-            {/each}
+          <div class="@container/frames">
+            <div
+              class="frame-grid grid grid-cols-frames gap-6"
+              {@attach measureFrameColumns}
+            >
+              {#each frameRows as row (row.id)}
+                {@const feeds = cameras?.feedsFor?.(row.id)}
+                <div
+                  class="frame-group grid min-w-0 grid-cols-subgrid"
+                  style:--camera-count={Math.max(1, feeds?.length ?? 1)}
+                >
+                  <PrinterFrame
+                    {row}
+                    cameras={feeds}
+                    workspace={cameras?.workspace}
+                    camera={feeds === undefined
+                      ? cameras?.feedFor(row.id)
+                      : undefined}
+                    {rowEnd}
+                  />
+                </div>
+              {/each}
+            </div>
           </div>
         {:else}
           {@render cards(GRID)}
@@ -594,3 +596,40 @@
 
   {@render nearby?.()}
 </div>
+
+<style>
+  .frame-group :global([data-slot='printer-frame']) {
+    container-type: normal;
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: subgrid;
+    grid-template-rows: 1fr auto auto;
+    column-gap: inherit;
+  }
+  .frame-group :global([data-slot='printer-frame'] > *) {
+    grid-column: 1 / -1;
+  }
+  .frame-group :global([data-slot='printer-frame-pictures']) {
+    grid-template-columns: subgrid;
+    gap: var(--spacing);
+  }
+  .frame-group
+    :global([data-slot='printer-frame-pictures'][data-camera-group]) {
+    gap: calc(var(--spacing) * 3);
+  }
+  .frame-group {
+    grid-column: span
+      min(
+        var(--camera-count),
+        max(
+          1,
+          round(
+            down,
+            (100cqi + var(--spacing) * 6) /
+              (var(--container-camera-frame) + var(--spacing) * 6),
+            1
+          )
+        )
+      );
+  }
+</style>

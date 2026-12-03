@@ -1,7 +1,7 @@
 import type { EventType, StreamEvent } from '@prusa/connect';
 import { SvelteSet } from 'svelte/reactivity';
 
-import type { Device } from '../domain/command';
+import type { Device, PrintObject } from '../domain/command';
 import { isPrintFile } from '../domain/print-file';
 import type { DeviceStorages } from '../domain/printer-storage';
 import { type DataFault, faultOf } from './fault';
@@ -107,6 +107,10 @@ const isFileOf = (entry: DeviceEntry, path: string): boolean => {
   );
 };
 
+// One print and the file it prints, which a print that names no id is known by.
+const outlineKey = (print: string, path: string): string =>
+  `${print}\n${path.replace(/^\/+/, '')}`;
+
 /** What one printer's page holds beyond the fleet row. */
 export class DeviceDetail {
   readonly #client: DeviceDetailClient;
@@ -151,6 +155,15 @@ export class DeviceDetail {
   // printer itself has been asked to read their folder. Nothing draws it.
   // eslint-disable-next-line svelte/prefer-svelte-reactivity
   readonly #interrupted = new Set<string>();
+
+  // The objects the print on the bed labels, read once for that print.
+  #outlines = $state.raw<
+    | { readonly key: string; readonly objects: readonly PrintObject[] }
+    | undefined
+  >(undefined);
+  // The print being read for its objects, until an answer is kept. A read
+  // the printer has not finished waits for its files event. Nothing draws it.
+  #outlining: { readonly key: string; readonly path: string } | undefined;
 
   #storages = $state.raw<DeviceStorages | undefined>(undefined);
   #storagesChecking = $state(false);
@@ -345,6 +358,54 @@ export class DeviceDetail {
         .find((entry) => entry.path === path);
 
     return deviceThumbnailUrlOf(this.#client, this.#deviceId, path, listed);
+  }
+
+  /**
+   * The objects the file of one print labels, with their outlines. It is
+   * undefined until `readOutlines` has answered for that print, and empty for
+   * a file that labels none.
+   */
+  outlines(print: string, path: string): readonly PrintObject[] | undefined {
+    const outlines = this.#outlines;
+
+    return outlines?.key === outlineKey(print, path)
+      ? outlines.objects
+      : undefined;
+  }
+
+  /**
+   * Reads the objects the file of one print labels, once for each print. The
+   * printer reads the file again, because a file sent again under the same
+   * name keeps its path and changes its objects.
+   */
+  async readOutlines(print: string, path: string): Promise<void> {
+    const key = outlineKey(print, path);
+    if (this.#outlines?.key === key || this.#outlining?.key === key) return;
+
+    await this.#outline(key, path.replace(/^\/+/, ''), true);
+  }
+
+  // An answer that is still reading, or that failed, keeps nothing: its
+  // objects would be none or an older file's.
+  async #outline(key: string, path: string, refresh: boolean): Promise<void> {
+    const read = { key, path };
+    this.#outlining = read;
+    try {
+      const listing = await readFiles(
+        this.#client,
+        this.#deviceId,
+        path,
+        undefined,
+        refresh,
+      );
+      if (this.#outlining !== read || listing.reading === true) return;
+      if (listing.fault === undefined) {
+        this.#outlines = { key, objects: listing.directory.objects ?? [] };
+      }
+    } catch {
+      // The drawing is left out and the list of objects still shows.
+    }
+    if (this.#outlining === read) this.#outlining = undefined;
   }
 
   /**
@@ -628,6 +689,10 @@ export class DeviceDetail {
     if ([...this.#checking].some((path) => folderOf(path) === folder)) {
       reads.push(this.#check(folder, false));
     }
+    const outlining = this.#outlining;
+    if (outlining?.path === folder) {
+      reads.push(this.#outline(outlining.key, folder, false));
+    }
     await Promise.all(reads);
   }
 
@@ -640,6 +705,7 @@ export class DeviceDetail {
       this.#directory,
       ...Object.keys(this.#expanded),
       ...[...this.#checking].map(folderOf),
+      ...(this.#outlining === undefined ? [] : [this.#outlining.path]),
     ].filter((folder, at, all) => all.indexOf(folder) === at);
     for (const folder of folders) void this.#landed(folder);
   }

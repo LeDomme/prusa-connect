@@ -160,9 +160,7 @@ func Run(ctx context.Context, opts Options) error {
 
 	started := time.Now()
 
-	logger.InfoContext(ctx, "starting",
-		"version", opts.version(),
-		"config", opts.ConfigPath, "overlay", core.Overlay)
+	logStarting(ctx, logger, opts.version(), opts.ConfigPath, core.Overlay)
 	warnMissingConfiguration(ctx, logger, opts.ConfigPath)
 
 	err = serve(ctx, core, opts, logger, metrics, ring, crashes, started)
@@ -284,6 +282,7 @@ func serveOver(
 		Paths:    resource.Paths{File: opts.ConfigPath, Overlay: core.Overlay},
 		Plane:    supervision.host,
 		Graph:    graph,
+		Org:      bootstrapOrg,
 		Declared: declaredSettings{types: supervision.types},
 		Logger:   logger,
 
@@ -465,6 +464,7 @@ func serveOver(
 		types: declaredSettings{types: supervision.types}, org: bootstrapOrg, log: logger,
 	}
 	fleet.dropCameras = cameraBook.withdraw
+	fleet.cameras = cameraPlane.Cameras
 
 	// The graph a module asks about somebody it has served. It is the same
 	// store every other permission check reaches.
@@ -662,7 +662,7 @@ func serveOver(
 		Version:     opts.version(),
 		InstanceID:  host.instance,
 		Logger:      logger,
-		Principals:  who.principals,
+		Principals:  who.servedPrincipals(origins),
 		Sessions:    who.sessions,
 		Accounts:    who.accounts,
 		Profiles:    who.profiles,

@@ -1,9 +1,11 @@
 package app
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"io"
+	"log/slog"
 	"net"
 	"net/http"
 	"os"
@@ -600,4 +602,25 @@ func yes(value bool) string {
 	}
 
 	return "false"
+}
+
+// The admin commands tell a person to pass -config the path the starting line
+// logs as config=. A relative path there is useless from another folder, so the
+// line names the absolute one whatever -config the server was given.
+func TestTheStartingLineNamesTheConfigurationByItsAbsolutePath(t *testing.T) {
+	t.Parallel()
+
+	var recorded bytes.Buffer
+
+	logger := slog.New(slog.NewJSONHandler(&recorded, nil))
+	logStarting(t.Context(), logger, "", filepath.Join("config", "config.yaml"), "")
+
+	var line struct {
+		Config string `json:"config"`
+	}
+	require.NoError(t, json.Unmarshal(recorded.Bytes(), &line))
+
+	folder, err := os.Getwd()
+	require.NoError(t, err)
+	require.Equal(t, filepath.Join(folder, "config", "config.yaml"), line.Config)
 }

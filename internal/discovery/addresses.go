@@ -29,6 +29,9 @@ type announcedInterface struct {
 	// loopback is an interface only this machine reaches, such as lo0 on
 	// macOS, which carries a link-local address.
 	loopback bool
+	// veth is a container's end of a bridge network. A macvlan or ipvlan
+	// link, or a host NIC, has another driver.
+	veth bool
 }
 
 // announce writes the startup lines: one naming every address that went out,
@@ -64,11 +67,13 @@ func announcementLine(instance string, addresses []netip.Addr, services []string
 // leaves this machine.
 //
 // It is written for the shipped container, where the process sits on a bridge
-// network of its own. mDNS is multicast and multicast stays on one link, so a
+// network of its own and its one interface is a veth link
+// (ADR-20261123-b7n). mDNS is multicast and multicast stays on one link, so a
 // published TCP port forwards nothing here: the announcement reaches the other
 // containers on that bridge and no machine on the network.
 func bridgeWarning(containerised bool, interfaces []announcedInterface) string {
-	if !containerised || len(interfaces) != 1 || !allPrivate(interfaces[0].addresses) {
+	if !containerised || len(interfaces) != 1 || !interfaces[0].veth ||
+		!allPrivate(interfaces[0].addresses) {
 		return ""
 	}
 
@@ -126,6 +131,11 @@ func announcedInterfaces() []announcedInterface {
 		if len(announced.addresses) > 0 {
 			out = append(out, announced)
 		}
+	}
+
+	// Only a lone interface can make the container warning, so only it is probed.
+	if len(out) == 1 {
+		out[0].veth = isVeth(out[0].name)
 	}
 
 	return out

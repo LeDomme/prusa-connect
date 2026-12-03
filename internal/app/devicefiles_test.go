@@ -136,6 +136,37 @@ func TestASimulatedPrinterSaysHowLongItsFilePrints(t *testing.T) {
 	}
 }
 
+// The objects a printer reads out of a file it is asked about reach the answer
+// about that one file with their outlines, and a folder's entries carry none.
+func TestASimulatedPrinterSaysWhichObjectsItsFileLabels(t *testing.T) {
+	t.Parallel()
+
+	running := start(t, t.TempDir(), "core:\n  log:\n    level: error\n")
+
+	dialIn(t, running, "SIM-OBJECTS-1")
+
+	listed := printers(t, running)
+	require.Len(t, listed, 1)
+
+	one := filesOf(t, running, listed[0].ID, "usb/tangle.bgcode")
+	objects := one.Directory.Objects
+	require.Len(t, objects, 2)
+	require.Equal(t, httpapi.PrintObject{
+		ID:      0,
+		Name:    "Cube",
+		Outline: []httpapi.PrintPoint{{X: 40, Y: 40}, {X: 80, Y: 40}, {X: 80, Y: 80}, {X: 40, Y: 80}},
+	}, objects[0])
+	require.Equal(t, 1, objects[1].ID)
+	require.Equal(t, "Cylinder", objects[1].Name)
+	require.Len(t, objects[1].Outline, 24, "the cylinder's round outline lost its points")
+	require.Equal(t, httpapi.PrintPoint{X: 190, Y: 120}, objects[1].Outline[0])
+
+	stick := filesOf(t, running, listed[0].ID, "usb")
+	for _, entry := range stick.Items {
+		require.Empty(t, entry.Objects, "%s is an entry of a folder", entry.Path)
+	}
+}
+
 // A path that leaves the storage it names is refused with a 400 carrying the
 // code, on the published surface. It is the hole the shipping validator's fix
 // closed, checked where a client can reach it.

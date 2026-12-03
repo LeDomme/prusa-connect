@@ -39,6 +39,7 @@ export const SLOT_NAMES = [
   'file-tab',
   'camera-section',
   'camera-view',
+  'camera-overlay',
   'device-file-action',
   'device-upload-action',
   'device-header',
@@ -68,6 +69,7 @@ export type SectionSlot =
   | 'file-tab'
   | 'camera-section'
   | 'camera-view'
+  | 'camera-overlay'
   | 'device-header'
   | 'device-row'
   | 'job-column'
@@ -89,6 +91,7 @@ export const SLOT_KEYS = {
   'file-tab': 'file_tab',
   'camera-section': 'camera_section',
   'camera-view': 'camera_view',
+  'camera-overlay': 'camera_overlay',
   'device-header': 'device_header',
   'device-row': 'device_row',
   'job-column': 'job_column',
@@ -115,6 +118,7 @@ export const SLOT_SCREENS = {
   'file-tab': 'storage',
   'camera-section': 'printer-detail',
   'camera-view': 'printer-detail',
+  'camera-overlay': 'printer-detail',
   'device-file-action': 'printer-detail',
   'device-upload-action': 'printer-detail',
   'device-header': 'printer-detail',
@@ -139,6 +143,7 @@ export const SLOT_FORMS = {
   'file-tab': 'section',
   'camera-section': 'section',
   'camera-view': 'section',
+  'camera-overlay': 'section',
   'device-file-action': 'action',
   'device-upload-action': 'action',
   'device-header': 'section',
@@ -165,6 +170,7 @@ export interface SectionProps {
   'file-tab': { fileRef: string };
   'camera-section': { camera: string };
   'camera-view': { camera: string };
+  'camera-overlay': { camera: string };
   'device-header': { deviceId: string };
   'device-row': { deviceId: string };
   'job-column': { jobId: string };
@@ -189,6 +195,7 @@ export type SectionOutletTarget =
   | { screen: 'storage'; name: 'file-tab'; fileRef: string }
   | { screen: 'printer-detail'; name: 'camera-section'; camera: string }
   | { screen: 'printer-detail'; name: 'camera-view'; camera: string }
+  | { screen: 'printer-detail'; name: 'camera-overlay'; camera: string }
   | { screen: 'printer-detail'; name: 'device-header'; deviceId: string }
   | { screen: 'printers'; name: 'device-row'; deviceId: string }
   | { screen: 'jobs'; name: 'job-column'; jobId: string }
@@ -268,6 +275,11 @@ export interface ModuleRegister {
     id: string,
     component: Component<SectionProps['camera-view']>,
   ): void;
+  /** The controls of a camera of a type the module offers, drawn over its picture wherever the picture is drawn. */
+  cameraOverlay(
+    id: string,
+    component: Component<SectionProps['camera-overlay']>,
+  ): void;
   /** An item in the action menu of each file on a printer's Files tab. A folder has none. */
   deviceFileAction(id: string, run: ActionRuns['device-file-action']): void;
   /** A choice in the question a file dropped on a printer's page asks. The action runs once the copy is on its way. */
@@ -332,6 +344,9 @@ export const buildRegister = (handlers: RegisterHandlers): ModuleRegister => ({
   },
   cameraView: (id, component) => {
     handlers.section('camera-view', id, component);
+  },
+  cameraOverlay: (id, component) => {
+    handlers.section('camera-overlay', id, component);
   },
   deviceFileAction: (id, run) => {
     handlers.action('device-file-action', id, run);

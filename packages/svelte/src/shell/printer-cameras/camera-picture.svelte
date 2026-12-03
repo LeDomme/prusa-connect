@@ -15,6 +15,8 @@
   import { AspectRatio, Button } from '../../primitives';
   import type { CameraPictures, CameraWatch } from './types';
   import WebrtcView from './webrtc-view.svelte';
+  import { cameraTools } from './camera-tools.svelte';
+  const tools = cameraTools();
 
   let {
     camera,
@@ -25,6 +27,8 @@
     playing = $bindable(false),
     class: className,
     children,
+    edgeControls = false,
+    actions,
   }: {
     camera: Camera;
     pictures: CameraPictures;
@@ -38,6 +42,9 @@
     class?: string | undefined;
     /** Drawn over the picture, such as a badge. */
     children?: Snippet;
+    /** Keeps playback controls at the edge in the camera workspace. */
+    edgeControls?: boolean;
+    actions?: Snippet | undefined;
   } = $props();
 
   // The last still that loaded. Each one is fetched off screen first, so a
@@ -57,10 +64,12 @@
     const probe = new Image();
     probe.onload = () => {
       still = next;
+      if (tools) tools.pictureFailed = false;
     };
     // A camera with no picture any more answers with none.
     probe.onerror = () => {
       still = undefined;
+      if (tools) tools.pictureFailed = true;
     };
     probe.src = next;
 
@@ -77,20 +86,68 @@
       pictures.live !== undefined ||
       (camera.watch && watch !== undefined),
   );
-  const live = $derived(livable && playing);
+  const live = $derived(livable && playing && camera.serving);
   // Whether the last live view did not start, which the picture says until
   // it is played again.
   let stalled = $state(false);
+  let confirmed = $state(false);
+  $effect(() => {
+    if (!camera.serving) {
+      playing = false;
+      confirmed = false;
+    }
+  });
   const fail = (): void => {
     playing = false;
     stalled = true;
+    if (tools) tools.liveFailed = true;
   };
 
   const toggle = (): void => {
     stalled = false;
+    if (tools) tools.liveFailed = false;
+    confirmed = false;
     playing = !playing;
   };
 </script>
+
+{#snippet playback()}
+  {#if live}
+    <Button
+      data-camera-playback=""
+      variant="secondary"
+      size="icon-md"
+      class={edgeControls
+        ? 'camera-glass min-h-touch-target w-auto min-w-touch-target gap-2 px-3'
+        : 'absolute bottom-2 left-2 z-10'}
+      label={t('printerDetailCameras.stop', { camera: camera.name })}
+      aria-pressed="true"
+      onclick={toggle}
+    >
+      <SquareIcon aria-hidden="true" />
+      {#if edgeControls}<span data-camera-playback-label=""
+          >{t('printerCameras.liveStop')}</span
+        >{/if}
+    </Button>
+  {:else if livable}
+    <Button
+      data-camera-playback=""
+      variant="secondary"
+      size="icon-lg"
+      class={edgeControls
+        ? 'camera-glass min-h-touch-target w-auto min-w-touch-target gap-2 px-3'
+        : 'absolute top-1/2 left-1/2 z-10 -translate-1/2 shadow-md'}
+      label={t('printerDetailCameras.play', { camera: camera.name })}
+      aria-pressed="false"
+      onclick={toggle}
+    >
+      <PlayIcon aria-hidden="true" />
+      {#if edgeControls}<span data-camera-playback-label=""
+          >{t('printerCameras.liveStart')}</span
+        >{/if}
+    </Button>
+  {/if}
+{/snippet}
 
 <AspectRatio
   ratio={16 / 9}
@@ -100,7 +157,7 @@
        over them. A playing live view sits over the still frame: a camera
        that pushes a picture every half minute has an empty stream until its
        next one, and the last still shows through. -->
-  {#if still === undefined || live || !camera.serving}
+  {#if still === undefined || !camera.serving}
     <p
       class="absolute inset-0 flex items-center justify-center p-4 text-center text-sm text-muted-foreground"
     >
@@ -130,34 +187,41 @@
         src={pictures.live}
         {alt}
         class="absolute inset-0 size-full object-contain"
+        onload={() => {
+          confirmed = true;
+        }}
         onerror={fail}
       />
     {:else if live && watch !== undefined}
-      <WebrtcView camera={camera.name} label={alt} {watch} onFail={fail} />
+      <WebrtcView
+        camera={camera.name}
+        label={alt}
+        {watch}
+        onFail={fail}
+        onPlaying={() => {
+          confirmed = true;
+        }}
+      />
     {/if}
-    {#if live}
-      <Button
-        variant="secondary"
-        size="icon-md"
-        class="absolute bottom-2 left-2 z-10"
-        label={t('printerDetailCameras.stop', { camera: camera.name })}
-        aria-pressed="true"
-        onclick={toggle}
+    {#if edgeControls}
+      <div
+        data-camera-dock=""
+        class="absolute start-1/2 bottom-3 z-20 flex -translate-x-1/2 items-center gap-2 rtl:translate-x-1/2"
       >
-        <SquareIcon aria-hidden="true" />
-      </Button>
-    {:else if livable}
-      <Button
-        variant="secondary"
-        size="icon-lg"
-        class="absolute top-1/2 left-1/2 z-10 -translate-1/2 shadow-md"
-        label={t('printerDetailCameras.play', { camera: camera.name })}
-        aria-pressed="false"
-        onclick={toggle}
-      >
-        <PlayIcon aria-hidden="true" />
-      </Button>
-    {/if}
+        {@render playback()}
+        {@render actions?.()}
+      </div>
+    {:else}{@render playback()}{/if}
+  {/if}
+  {#if edgeControls && live && view === undefined}
+    <span
+      data-part="camera-live-state"
+      role="status"
+      class="absolute start-1/2 top-16 -translate-x-1/2 rounded-sm bg-background/90 px-3 py-1 text-xs rtl:translate-x-1/2"
+      >{confirmed
+        ? t('printerDetailCameras.live')
+        : t('printerCameras.connecting')}</span
+    >
   {/if}
   {#if stalled}
     <p

@@ -19,7 +19,9 @@ import type {
   SlicerInitOptions,
   SlicerWindow,
 } from '@prusa/connect-ui/slicer';
+import { type LocaleTag, SOURCE_LOCALE } from '@prusa/connect-ui/i18n';
 
+import type { Host } from '../host';
 import { log } from '../log';
 import { slicerLanguage } from './language';
 
@@ -63,7 +65,7 @@ export interface BridgeWindow extends SlicerWindow {
 
 /** The language and the theme the slicer asked for. */
 export interface SlicerLook {
-  language?: ReturnType<typeof slicerLanguage>;
+  language?: LocaleTag;
   dark?: boolean;
 }
 
@@ -72,6 +74,8 @@ export type Schedule = (run: () => void, ms: number) => () => void;
 
 export interface BridgeOptions {
   page: BridgeWindow;
+  /** Who shows the page: PrusaSlicer, another app, or nobody (ADR-20261125-x5c). */
+  host: Host | undefined;
   slicer: Slicer;
   reload: () => void;
   /** Applies the language and the theme the slicer asked for. */
@@ -104,7 +108,8 @@ type SlicerInitCall = SlicerInitOptions & {
 const withoutCredential = (options: SlicerInitCall): SlicerInitOptions => {
   const data: SlicerInitOptions = {};
   if (options.language !== undefined) {
-    data.language = slicerLanguage(options.language);
+    // A page script reads a language whatever the slicer named.
+    data.language = slicerLanguage(options.language) ?? SOURCE_LOCALE;
   }
   if (options.clientVersion !== undefined) {
     data.clientVersion = options.clientVersion;
@@ -120,6 +125,7 @@ const withoutCredential = (options: SlicerInitCall): SlicerInitOptions => {
  */
 export class SlicerBridge {
   readonly #options: BridgeOptions;
+  readonly #host: Host;
   readonly #schedule: Schedule;
   // A request of the page met a 401 since the page session was last
   // confirmed.
@@ -138,8 +144,9 @@ export class SlicerBridge {
   #signedIn: () => boolean = () => false;
   #recheck: () => Promise<boolean> = () => Promise.resolve(false);
 
-  constructor(options: BridgeOptions) {
+  constructor(options: BridgeOptions, host: Host) {
     this.#options = options;
+    this.#host = host;
     this.#schedule = options.schedule ?? timer;
   }
 
@@ -155,6 +162,10 @@ export class SlicerBridge {
       (apiVersion: number) =>
       (options: SlicerInitCall): void => {
         emit('slicerinit', withoutCredential(options), apiVersion);
+        // The look comes from what the slicer named, not from the event: a
+        // language with no catalogue is English to a page script, and no
+        // choice of the person.
+        this.#configured(options);
       };
     const logout = (apiVersion: number) => (): void => {
       emit('logout', null, apiVersion);
@@ -207,9 +218,6 @@ export class SlicerBridge {
     } satisfies SlicerApiV2);
 
     // Page-lifetime listeners: the bridge lives as long as the page.
-    slicer.on('slicerinit', (options) => {
-      this.#configured(options);
-    });
     slicer.on('logout', () => {
       void this.#logout();
     });
@@ -258,19 +266,21 @@ export class SlicerBridge {
 
   #ask(): void {
     if (this.#cancelAsk !== undefined) return;
-    if (!this.#options.slicer.post({ action: 'REQUEST_CONFIG' })) return;
+    if (!this.#host.post({ action: 'REQUEST_CONFIG' })) return;
     this.#cancelAsk = this.#schedule(() => {
       this.#cancelAsk = undefined;
     }, ASK_MS);
   }
 
-  #configured(options: SlicerInitOptions): void {
+  #configured(options: SlicerInitCall): void {
     this.#cancelAsk?.();
     this.#cancelAsk = undefined;
     const look: SlicerLook = {};
-    if (options.language !== undefined) {
-      look.language = slicerLanguage(options.language);
-    }
+    const language =
+      options.language === undefined
+        ? undefined
+        : slicerLanguage(options.language);
+    if (language !== undefined) look.language = language;
     if (options.colorMode !== undefined) {
       look.dark = options.colorMode === 'DARK';
     }
@@ -342,7 +352,7 @@ export class SlicerBridge {
     if (anchor.protocol !== 'http:' && anchor.protocol !== 'https:') return;
     // `anchor.href` is the address resolved against the page, so a relative
     // link opens on this server in the system browser.
-    this.#options.slicer.post({
+    this.#host.post({
       action: 'REQUEST_OPEN_IN_BROWSER',
       url: anchor.href,
     });
@@ -358,8 +368,8 @@ let current: SlicerBridge | undefined;
 export const startSlicerBridge = (
   options: BridgeOptions,
 ): SlicerBridge | undefined => {
-  if (!options.slicer.available) return undefined;
-  current = new SlicerBridge(options);
+  if (options.host === undefined) return undefined;
+  current = new SlicerBridge(options, options.host);
   current.install();
 
   return current;

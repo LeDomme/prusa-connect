@@ -29,12 +29,6 @@ export type CameraSettingsSource = Pick<
   | 'types'
 >;
 
-/** One printer a camera may be moved to. */
-export interface CameraPrinterChoice {
-  readonly id: string;
-  readonly label: string;
-}
-
 /** The addresses one camera is drawn from. */
 export interface CameraPictures {
   /** The still frame, with the tick that makes the browser load a new one. */
@@ -60,6 +54,7 @@ export interface CameraFeed {
 }
 
 export interface PrinterCamerasPanelProps {
+  selectedCamera?: string | undefined;
   /** The printer on screen. A new camera watches it. */
   deviceId: string;
   printerName: string;
@@ -76,8 +71,6 @@ export interface PrinterCamerasPanelProps {
    * only when the store says the person may.
    */
   settings: CameraSettingsSource;
-  /** Every printer a camera may watch, this one included. */
-  printers: readonly CameraPrinterChoice[];
   /** The full address a push camera sends its pictures to. */
   pushUrlOf: (camera: string) => string;
   /**
@@ -90,6 +83,11 @@ export interface PrinterCamerasPanelProps {
    * camera of a type whose module registered one (ADR-20261106-km2).
    */
   viewOf?: ((camera: Camera) => Snippet<[Camera]> | undefined) | undefined;
-  /** Drawn beside each camera's picture: the sections modules add for it. */
+  /** Drawn under each camera's picture: the sections modules add for it. */
   foot?: Snippet<[string]> | undefined;
+  /**
+   * Drawn over each camera's picture: the controls of the module that offers
+   * the camera's type (ADR-20261126-hkw).
+   */
+  overlay?: Snippet<[Camera]> | undefined;
 }

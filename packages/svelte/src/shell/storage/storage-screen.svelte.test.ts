@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 
-import { Storage } from '../../data';
+import { type RemoveOutcome, Storage } from '../../data';
 import { StubApiError } from '../../data/stubs';
 import { START_PRINT_VERB } from '../../data/services/print';
 import type { StorageClient } from '../../data/services/storage';
@@ -95,12 +95,27 @@ const source = (over: Partial<StorageSource> = {}): StorageSource => ({
   pickerFolders: [],
   pickerPath: '',
   remove: () => Promise.resolve(),
+  removeAll: () => Promise.resolve(gone),
   storage: 'local',
   storages: [storageOf('local')],
   upload: () => Promise.resolve(undefined),
   uploads: [],
   ...over,
 });
+
+const gone: RemoveOutcome = { kind: 'removed' };
+
+/** A delete the core finished only in part, with the fault it answers. */
+const partly: RemoveOutcome = {
+  kind: 'refused',
+  fault: {
+    traceId: undefined,
+    code: 'core.storage/DELETE_INCOMPLETE',
+    message: 'some entries were not deleted',
+    params: {},
+    status: 500,
+  },
+};
 
 const entries: StorageRow[] = [
   fileOf('benchy.3mf', 'benchy.3mf', 4_194_304),
@@ -123,6 +138,7 @@ const movingStorage = (refuse?: string) => {
   const client: StorageClient = {
     url: 'https://core.example',
     deleteStorageEntry: () => Promise.resolve(),
+    deleteStorageEntries: () => Promise.resolve(),
     createStorageFolder: () => Promise.resolve({ path: '' }),
     moveStorageEntry: (request) => {
       if (request.body.from === refuse) {
@@ -447,6 +463,255 @@ describe('StorageScreen', () => {
       .click();
 
     expect(removed).toEqual(['benchy.3mf']);
+  });
+
+  it('deletes the ticked rows once confirmed', async () => {
+    const removed: string[][] = [];
+    await render(StorageScreen, {
+      props: {
+        storage: source({
+          entries,
+          removeAll: (_name: string, paths: readonly string[]) => {
+            removed.push([...paths]);
+
+            return Promise.resolve(gone);
+          },
+        }),
+        store,
+      },
+    });
+
+    await page.getByRole('checkbox', { name: 'Select benchy.3mf' }).click();
+    await page
+      .getByRole('checkbox', { name: 'Select gasket_set_tpu.bgcode' })
+      .click();
+    await page.getByRole('button', { name: 'Delete', exact: true }).click();
+    expect(removed).toEqual([]);
+
+    const dialog = body().getByRole('alertdialog');
+    await expect
+      .element(dialog.getByRole('heading', { name: 'Delete 2 files?' }))
+      .toBeVisible();
+    await dialog.getByRole('button', { name: 'Delete', exact: true }).click();
+
+    await expect
+      .poll(() => removed)
+      .toEqual([['benchy.3mf', 'gasket_set_tpu.bgcode']]);
+  });
+
+  // The endpoint names no entry it kept, so the screen names the ticked rows
+  // the new listing still holds.
+  it('names the rows a delete left behind', async () => {
+    const warned = vi.spyOn(toast, 'error');
+    const storage = source({ entries });
+    Object.assign(storage, {
+      removeAll: () => {
+        Object.assign(storage, {
+          entries: entries.filter(
+            (row) => row.path !== 'gasket_set_tpu.bgcode',
+          ),
+        });
+
+        return Promise.resolve(partly);
+      },
+    });
+    await render(StorageScreen, { props: { storage, store } });
+
+    await page.getByRole('checkbox', { name: 'Select benchy.3mf' }).click();
+    await page
+      .getByRole('checkbox', { name: 'Select gasket_set_tpu.bgcode' })
+      .click();
+    await page.getByRole('button', { name: 'Delete', exact: true }).click();
+    await body()
+      .getByRole('alertdialog')
+      .getByRole('button', { name: 'Delete', exact: true })
+      .click();
+
+    await expect
+      .poll(() => warned.mock.calls.map((call) => call[0]))
+      .toEqual(['benchy.3mf was not deleted.']);
+  });
+
+  it('names the first five rows that stayed and counts the rest', async () => {
+    const warned = vi.spyOn(toast, 'error');
+    const many = Array.from({ length: 7 }, (_, at) =>
+      fileOf(`f${String(at + 1)}.gcode`),
+    );
+    await render(StorageScreen, {
+      props: {
+        storage: source({
+          entries: many,
+          removeAll: () => Promise.resolve(partly),
+        }),
+        store,
+      },
+    });
+
+    await page
+      .getByRole('checkbox', { name: 'Select every row on this page' })
+      .click();
+    await page.getByRole('button', { name: 'Delete', exact: true }).click();
+    await body()
+      .getByRole('alertdialog')
+      .getByRole('button', { name: 'Delete', exact: true })
+      .click();
+
+    await expect
+      .poll(() => warned.mock.calls.map((call) => call[0]))
+      .toEqual([
+        'f1.gcode, f2.gcode, f3.gcode, f4.gcode, f5.gcode, and 2 more were not deleted.',
+      ]);
+  });
+
+  // A listing still on its way may be the one from before the delete, so it
+  // cannot tell which rows stayed.
+  it('names no row while the folder is still being listed', async () => {
+    const warned = vi.spyOn(toast, 'error');
+    const storage = source({ entries });
+    Object.assign(storage, {
+      removeAll: () => {
+        Object.assign(storage, { filesLoading: true });
+
+        return Promise.resolve(partly);
+      },
+    });
+    await render(StorageScreen, { props: { storage, store } });
+
+    await page.getByRole('checkbox', { name: 'Select benchy.3mf' }).click();
+    await page.getByRole('button', { name: 'Delete', exact: true }).click();
+    await body()
+      .getByRole('alertdialog')
+      .getByRole('button', { name: 'Delete', exact: true })
+      .click();
+
+    await expect
+      .poll(() => warned.mock.calls.map((call) => call[0]))
+      .toEqual(['Some items were not deleted.']);
+  });
+
+  it('deletes one ticked row through the bar and says so', async () => {
+    const said = vi.spyOn(toast, 'success');
+    const removed: string[][] = [];
+    const single: string[] = [];
+    await render(StorageScreen, {
+      props: {
+        storage: source({
+          entries,
+          remove: (_name: string, path: string) => {
+            single.push(path);
+
+            return Promise.resolve();
+          },
+          removeAll: (_name: string, paths: readonly string[]) => {
+            removed.push([...paths]);
+
+            return Promise.resolve(gone);
+          },
+        }),
+        store,
+      },
+    });
+
+    await page.getByRole('checkbox', { name: 'Select benchy.3mf' }).click();
+    await page.getByRole('button', { name: 'Delete', exact: true }).click();
+    const dialog = body().getByRole('alertdialog');
+    await expect
+      .element(dialog.getByRole('heading', { name: 'Delete benchy.3mf?' }))
+      .toBeVisible();
+    await dialog.getByRole('button', { name: 'Delete', exact: true }).click();
+
+    await expect.poll(() => said.mock.calls).toEqual([['1 item deleted']]);
+    expect(removed).toEqual([['benchy.3mf']]);
+    expect(single).toEqual([]);
+  });
+
+  // The rows' paths are relative to the storage they came from, and a
+  // confirmed delete goes to the storage on screen.
+  it('closes the Delete dialog when the address names another storage', async () => {
+    const removed: string[][] = [];
+    const single: string[] = [];
+    const storage = source({
+      entries,
+      storages: [storageOf('local'), storageOf('usb')],
+      remove: (_name: string, path: string) => {
+        single.push(path);
+
+        return Promise.resolve();
+      },
+      removeAll: (_name: string, paths: readonly string[]) => {
+        removed.push([...paths]);
+
+        return Promise.resolve(gone);
+      },
+    });
+    const { rerender } = await render(StorageScreen, {
+      props: { storage, store, address: { storage: 'local', directory: '' } },
+    });
+
+    await page.getByRole('checkbox', { name: 'Select benchy.3mf' }).click();
+    await page.getByRole('checkbox', { name: 'Select archive' }).click();
+    await page.getByRole('button', { name: 'Delete', exact: true }).click();
+    await expect.element(body().getByRole('alertdialog')).toBeVisible();
+
+    await rerender({
+      storage,
+      store,
+      address: { storage: 'usb', directory: '' },
+    });
+
+    await expect
+      .element(body().getByRole('alertdialog'))
+      .not.toBeInTheDocument();
+    expect(removed).toEqual([]);
+    expect(single).toEqual([]);
+  });
+
+  // A reset means another person signed in, and the batches left were not
+  // sent, so no toast speaks of them.
+  it('says nothing of a delete a reset stopped', async () => {
+    const said = vi.spyOn(toast, 'success');
+    const warned = vi.spyOn(toast, 'error');
+    let asked: Promise<RemoveOutcome> | undefined;
+    await render(StorageScreen, {
+      props: {
+        storage: source({
+          entries,
+          removeAll: () => {
+            asked = Promise.resolve({ kind: 'stopped' });
+
+            return asked;
+          },
+        }),
+        store,
+      },
+    });
+
+    await page.getByRole('checkbox', { name: 'Select benchy.3mf' }).click();
+    await page.getByRole('button', { name: 'Delete', exact: true }).click();
+    await body()
+      .getByRole('alertdialog')
+      .getByRole('button', { name: 'Delete', exact: true })
+      .click();
+    await expect.poll(() => asked).toBeDefined();
+    await asked;
+
+    expect(said).not.toHaveBeenCalled();
+    expect(warned).not.toHaveBeenCalled();
+  });
+
+  it('offers no bulk delete where the storage is read-only', async () => {
+    await render(StorageScreen, {
+      props: {
+        storage: source({ entries, storages: [storageOf('local', false)] }),
+        store,
+      },
+    });
+
+    await page.getByRole('checkbox', { name: 'Select benchy.3mf' }).click();
+    await expect.element(page.getByText('1 selected')).toBeVisible();
+    await expect
+      .element(page.getByRole('button', { name: 'Delete', exact: true }))
+      .not.toBeInTheDocument();
   });
 
   it('creates a folder in the open folder', async () => {
@@ -830,6 +1095,44 @@ describe('StorageScreen', () => {
     expect(onPrinted).toHaveBeenCalledWith(['one']);
   });
 
+  // A file takes minutes to reach a printer on a slow link, so the sheet says
+  // how far it got instead of leaving the person with a bare "Sending".
+  it('shows how far a file got on its way to a printer in the print sheet', async () => {
+    await render(StorageScreen, {
+      props: {
+        storage: source({ entries }),
+        store,
+        devices: [waiting('one', 'MK4S #1042')],
+        transfers: [
+          {
+            transferId: 'transfer-1',
+            deviceId: 'one',
+            printerName: 'MK4S #1042',
+            storage: 'local',
+            source: 'gasket_set_tpu.bgcode',
+            path: 'usb/gasket_set_tpu.bgcode',
+            bytesTotal: 4_000_000,
+            bytesSent: 1_000_000,
+            state: 'sending',
+            mine: true,
+            startedBy: undefined,
+            canStop: true,
+          },
+        ],
+        onPrint: () => Promise.resolve(started),
+      },
+    });
+
+    await page
+      .getByRole('button', { name: 'Print gasket_set_tpu.bgcode' })
+      .click();
+
+    await expect.element(body().getByText('25%')).toBeVisible();
+    await expect
+      .element(body().getByText('Sending to the printer'))
+      .toBeVisible();
+  });
+
   // The kinds' own table outranks the sheet's rule about a free bed.
   it('hands the print sheet the moves the device kind declared', async () => {
     await render(StorageScreen, {
@@ -935,6 +1238,7 @@ describe('StorageScreen', () => {
     const client: StorageClient = {
       url: 'https://core.example',
       deleteStorageEntry: () => Promise.reject(new Error('no delete here')),
+      deleteStorageEntries: () => Promise.reject(new Error('no delete here')),
       createStorageFolder: () => Promise.resolve({ path: '' }),
       moveStorageEntry: () => Promise.resolve({ path: '' }),
       listStorageFiles: () => Promise.resolve({ items: [...many] }),

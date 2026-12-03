@@ -314,7 +314,7 @@ type ResourceInstance struct {
 type ResourceModule struct {
 	// Asked is what the install granted: what the release asked for when an
 	// operator approved it. Absent when the install recorded none.
-	Asked *ModuleRequests `json:"asked,omitempty" doc:"What the install granted: the permissions, events and records room the release asked for when an operator approved it. Absent for an install without approval, which leaves the module switched off; switching such a module on starts it with nothing granted."`
+	Asked *ModuleRequests `json:"asked,omitempty" doc:"What the install granted: the permissions, events and records room the release asked for when an operator approved it. Absent for an install without approval, which leaves the module switched off; switching such a module on starts it with nothing granted, and takes the admin role on the organization."`
 	// Title is the name a person reads, from the manifest's title key.
 	Title string `json:"title,omitempty" doc:"The name a person reads, from the manifest's title key. Absent when the manifest names none; the instance name stands in." example:"Spool tracker"`
 	// Version is the release the manifest declared, MAJOR.MINOR.PATCH.

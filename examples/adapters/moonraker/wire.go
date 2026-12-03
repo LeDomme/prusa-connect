@@ -22,7 +22,9 @@ const (
 // are the changed status and the Klipper event time, in that order.
 const notifyStatusUpdate = "notify_status_update"
 
-// Moonraker clears subscriptions when Klippy disconnects, without closing the websocket.
+// notifyKlippyDisconnected arrives when Klippy goes away: Moonraker drops every
+// subscription but keeps the websocket open, so the session ends and the host
+// dials again.
 const notifyKlippyDisconnected = "notify_klippy_disconnected"
 
 // The Klipper objects this dialect reads. Each one is a section in the

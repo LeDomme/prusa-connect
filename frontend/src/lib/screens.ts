@@ -41,6 +41,7 @@ import type { ModuleCatalogue } from './stores/module-catalogue.svelte';
 import type { ModuleOperations } from './stores/module-operations.svelte';
 import type { Registrations } from './stores/registrations.svelte';
 import type { FractalShares } from './stores/fractal-shares.svelte';
+import type { FractalPrinters } from './stores/fractal-printers.svelte';
 import type { FractalStores } from './stores/fractal-stores.svelte';
 import type { Sends } from './stores/sends.svelte';
 import Account from './screens/account.svelte';
@@ -134,6 +135,8 @@ export interface AppContext {
   fractalShares: FractalShares;
   /** The folders the Fractal servers above and below share with this one. */
   fractalStores: FractalStores;
+  /** The printers below this server in the Fractal tree. */
+  fractalPrinters: FractalPrinters;
   /** The one store of a printer's file transfers, shared by every page. */
   transfers: (deviceId: string) => Transfers;
   /** What each printer said its storages are, for the print picker. */

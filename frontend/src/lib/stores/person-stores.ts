@@ -29,6 +29,7 @@ import { announceNotice } from '@prusa/connect-ui/shell';
 import { bind } from 'fractal-client';
 
 import { FractalShares } from './fractal-shares.svelte';
+import { FractalPrinters } from './fractal-printers.svelte';
 import { FractalStores } from './fractal-stores.svelte';
 import { Jobs } from './jobs.svelte';
 import { LeftDatabases } from './left-databases.svelte';
@@ -54,6 +55,8 @@ export interface PersonStores {
   readonly fractalShares: FractalShares;
   /** The folders the Fractal servers above and below share with this one. */
   readonly fractalStores: FractalStores;
+  /** The printers below this server in the Fractal tree, for a print of a shared file. */
+  readonly fractalPrinters: FractalPrinters;
   /** Every printer's transfers, one store each, shared by the pages. */
   readonly transfers: TransferStores;
   /** What each printer said its storages are, read when a picker offers it. */
@@ -133,6 +136,7 @@ export const personStores = (
     storage,
     fractalShares: new FractalShares(fractal),
     fractalStores: new FractalStores(fractal),
+    fractalPrinters: new FractalPrinters(fractal, undefined, client),
     transfers,
     printerStorages: new PrinterStorages(client),
     running,

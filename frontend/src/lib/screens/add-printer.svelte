@@ -82,11 +82,23 @@
     return { model: entry?.display_name ?? model, icon: entry?.model };
   };
 
+  // The printer a request would take the place of is named from the printers
+  // this person can read, so the name of one they cannot read is never shown.
+  const replaced = (replaces: PendingPrinter['replaces']) =>
+    replaces === undefined
+      ? undefined
+      : {
+          ...replaces,
+          name: ctx.fleet.devices.find((row) => row.id === replaces.deviceId)
+            ?.name,
+        };
+
   const pending = $derived<PendingPrinter[]>(
     registrations.pending.map((row) => ({
       ...row,
       ...described(row.model),
       reported: row.model,
+      replaces: replaced(row.replaces),
     })),
   );
 

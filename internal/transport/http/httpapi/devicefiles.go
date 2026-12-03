@@ -72,10 +72,11 @@ type DeviceFile struct {
 	ReadOnly    bool       `json:"read_only"              doc:"Whether the printer refuses to change this entry."`
 	// EstimatedSeconds comes with the answer about one file only, as the
 	// picture does: a listing of a folder names no times.
-	EstimatedSeconds int64   `json:"estimated_seconds,omitempty" doc:"The print time the slicer estimated, in whole seconds, as the printer read it out of the file. It is present only on the directory of an answer about one print file, and absent for a printer or a file that names none."`
-	PrinterModel     string  `json:"printer_model,omitempty"     doc:"The printer the file was sliced for, such as XL2IS. Present only on the directory of an answer about one print file that names it."`
-	LayerHeightMM    float64 `json:"layer_height_mm,omitempty"   doc:"The layer height the file was sliced with, in millimetres. Present only on the directory of an answer about one print file that names it."`
-	Material         string  `json:"material,omitempty"          doc:"The material the file was sliced for, one for each tool joined by a semicolon, such as PLA;PETG. Present only on the directory of an answer about one print file that names it."`
+	EstimatedSeconds int64         `json:"estimated_seconds,omitempty" doc:"The print time the slicer estimated, in whole seconds, as the printer read it out of the file. It is present only on the directory of an answer about one print file, and absent for a printer or a file that names none."`
+	PrinterModel     string        `json:"printer_model,omitempty"     doc:"The printer the file was sliced for, such as XL2IS. Present only on the directory of an answer about one print file that names it."`
+	LayerHeightMM    float64       `json:"layer_height_mm,omitempty"   doc:"The layer height the file was sliced with, in millimetres. Present only on the directory of an answer about one print file that names it."`
+	Material         string        `json:"material,omitempty"          doc:"The material the file was sliced for, one for each tool joined by a semicolon, such as PLA;PETG. Present only on the directory of an answer about one print file that names it."`
+	Objects          []PrintObject `json:"objects,omitempty"           doc:"The objects the slicer labelled, in the order of its objects_info, with the outline of each on the bed. A printer cancels an object by its id. Present only on the directory of an answer about one print file that labels any." maxItems:"4096"`
 }
 
 // DeviceListing is one directory of a device's own file tree.

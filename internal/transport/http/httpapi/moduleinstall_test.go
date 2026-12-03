@@ -10,6 +10,7 @@ import (
 
 	"github.com/prusa3d/prusa-connect/internal/authz"
 	"github.com/prusa3d/prusa-connect/internal/kernel/ref"
+	"github.com/prusa3d/prusa-connect/sdk/fault"
 )
 
 // What the old backlog asks of the install surface: the three addresses answer,
@@ -252,6 +253,39 @@ func TestACallerWhoAdministersNoKindStagesNothing(t *testing.T) {
 
 	require.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
 	require.Empty(t, installer.releases, "the release was staged for a caller the graph refused")
+}
+
+// A module runs as this server, so a caller who configures every resource kind
+// and holds no admin role on the organization installs nothing.
+func TestOnlyAnOrganizationAdminInstallsAModule(t *testing.T) {
+	t.Parallel()
+
+	installer := &recordingInstaller{}
+	refused := fault.New(authz.CodeAccessDenied(), "the subject holds no admin role on this org")
+
+	rec := call(t, serverWithInstaller(t, installer, permittingGrants{&fakeGrantStore{refuse: refused}}).Handler(),
+		http.MethodPost, "/api/v1/modules",
+		`{"module":"github.com/acme/spools","version":"1.4.0","from":"/srv/releases/spools"}`)
+
+	require.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
+	require.Contains(t, rec.Body.String(), "org:local")
+	require.Empty(t, installer.releases, "the release was staged for a caller who is no organization admin")
+}
+
+// A plan feeds an install, so the same caller is refused a plan too.
+func TestOnlyAnOrganizationAdminPlansAnInstall(t *testing.T) {
+	t.Parallel()
+
+	refused := fault.New(authz.CodeAccessDenied(), "the subject holds no admin role on this org")
+
+	grants := permittingGrants{&fakeGrantStore{refuse: refused}}
+	handler := serverWithInstaller(t, &recordingInstaller{}, grants).Handler()
+
+	rec := call(t, handler, http.MethodPost, "/api/v1/modules/plan",
+		`{"module":"github.com/acme/spools","version":"1.4.0"}`)
+
+	require.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
+	require.Contains(t, rec.Body.String(), "org:local")
 }
 
 func TestUninstallingAModuleNamesTheNamespaceItWasAskedFor(t *testing.T) {

@@ -897,6 +897,12 @@
           "summary": "An rtsp:// address of an H.264 stream, or an http:// address of an MJPEG stream. Empty is no stream."
         },
         {
+          "key": "min_interval",
+          "type": "duration",
+          "required": false,
+          "summary": "The shortest gap between images the device sends. Empty declares no interval. Used only when snapshot_url is empty."
+        },
+        {
           "key": "stale",
           "type": "duration",
           "required": false,

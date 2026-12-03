@@ -33,6 +33,8 @@ type ResourceContributes struct {
 	CameraSection []ResourceSection `json:"camera_section,omitempty" doc:"A section under each camera in a printer's Cameras tab. A module draws nothing for a camera it does not know."`
 	// CameraView is the camera-view slot.
 	CameraView []ResourceSection `json:"camera_view,omitempty" doc:"The live view of a camera of a type the module offers, drawn over its picture while a person plays it."`
+	// CameraOverlay is the camera-overlay slot.
+	CameraOverlay []ResourceSection `json:"camera_overlay,omitempty" doc:"The controls of a camera of a type the module offers, drawn over its picture wherever the picture is drawn."`
 	// DeviceFileAction is the device-file-action slot.
 	DeviceFileAction []ResourceAction `json:"device_file_action,omitempty" doc:"An item in the action menu of each file on a printer's Files tab. A folder has none."`
 	// DeviceUploadAction is the device-upload-action slot.

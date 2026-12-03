@@ -8,6 +8,8 @@ import (
 
 // A browser that opens a module's address with no credential gets a page
 // instead of the problem document, so a person sees whose address it is.
+// It is answered 200, because a web view takes a 401 for a failed load and
+// replaces the page with its own error.
 // PrusaSlicer's Physical printer tab is one: it opens the address it sends
 // prints to, with no API key. The core writes the page from its own
 // template and the module's title and summary. No module code runs, and the
@@ -46,10 +48,10 @@ func wantsAddressPage(r *http.Request) bool {
 	return strings.Contains(strings.ToLower(r.Header.Get("Accept")), "text/html")
 }
 
-// writeModuleAddressPage answers status with the page for the module of
+// writeModuleAddressPage answers 200 with the page for the module of
 // surface: its title, its summary and a line that it is an extension. The
 // summary is the manifest's, in English only, so only that line is in Czech.
-func writeModuleAddressPage(w http.ResponseWriter, r *http.Request, surface ModuleSurface, status int) {
+func writeModuleAddressPage(w http.ResponseWriter, r *http.Request, surface ModuleSurface) {
 	title := surface.Title
 	if title == "" {
 		title = surface.Instance.ID()
@@ -71,7 +73,7 @@ func writeModuleAddressPage(w http.ResponseWriter, r *http.Request, surface Modu
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Content-Security-Policy", moduleAddressCSP)
 	w.Header().Set("X-Content-Type-Options", "nosniff")
-	w.WriteHeader(status)
+	w.WriteHeader(http.StatusOK)
 
 	if headRequest(r) {
 		return

@@ -205,6 +205,9 @@
   The Visibility tab and the
   panes an extension adds to Settings need its browser bundle loaded and are
   skipped. A switch, a saved setting and a removal write and are skipped.
+  Omitted Kind Manager: a story answers the access check by its query, and the
+  kind it asks about is in the body, so the greyed Update and locked ports
+  are covered by the page's tests.
 -->
 
 <Story name="Settings Tab"><AppAt path={at()} overrides={served} /></Story>

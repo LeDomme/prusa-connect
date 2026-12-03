@@ -44,7 +44,7 @@ func TestTheContainerLineNamesTheBridgeAddressAndBothSettings(t *testing.T) {
 	t.Parallel()
 
 	warning := bridgeWarning(true, []announcedInterface{
-		{name: "eth0", addresses: addresses(t, "172.17.0.2", "fe80::42:acff:fe11:2")},
+		{name: "eth0", veth: true, addresses: addresses(t, "172.17.0.2", "fe80::42:acff:fe11:2")},
 	})
 
 	require.Equal(t,
@@ -66,20 +66,26 @@ func TestTheContainerLineIsWrittenOnlyWhenItIsTrue(t *testing.T) {
 		"a binary on a machine of its own": {
 			containerised: false,
 			interfaces: []announcedInterface{
-				{name: "eth0", addresses: addresses(t, "192.168.1.20")},
+				{name: "eth0", veth: true, addresses: addresses(t, "192.168.1.20")},
 			},
 		},
 		"a container sharing the host's interfaces": {
 			containerised: true,
 			interfaces: []announcedInterface{
+				{name: "eth0", veth: true, addresses: addresses(t, "192.168.1.20")},
+				{name: "wlan0", veth: true, addresses: addresses(t, "192.168.1.21")},
+			},
+		},
+		"a macvlan interface with a private address": {
+			containerised: true,
+			interfaces: []announcedInterface{
 				{name: "eth0", addresses: addresses(t, "192.168.1.20")},
-				{name: "wlan0", addresses: addresses(t, "192.168.1.21")},
 			},
 		},
 		"an address the whole internet reaches": {
 			containerised: true,
 			interfaces: []announcedInterface{
-				{name: "eth0", addresses: addresses(t, "203.0.113.7")},
+				{name: "eth0", veth: true, addresses: addresses(t, "203.0.113.7")},
 			},
 		},
 		"no interface to announce on": {

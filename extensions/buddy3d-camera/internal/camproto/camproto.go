@@ -13,6 +13,7 @@ import (
 	"encoding/json"
 	"errors"
 	"math"
+	"time"
 
 	"google.golang.org/protobuf/encoding/protowire"
 )
@@ -242,7 +243,7 @@ type Status struct {
 	Volume uint32 `json:"volume,omitempty"`
 	// VideoQuality is a key of Qualities.
 	VideoQuality      string  `json:"video_quality,omitempty"`
-	Timelapse         bool    `json:"timelapse,omitempty"`
+	Timelapse         bool    `json:"timelapse"`
 	TimelapseInterval uint32  `json:"timelapse_interval,omitempty"`
 	Name              string  `json:"name,omitempty"`
 	SSID              string  `json:"ssid,omitempty"`
@@ -257,6 +258,10 @@ type Status struct {
 	Temperature       float32 `json:"temperature,omitempty"`
 	Uptime            string  `json:"uptime,omitempty"`
 	RequestID         string  `json:"-"`
+	// TimelapseSince is when the module first read Timelapse as true, and zero
+	// while no timelapse runs. The camera does not report it, so DecodeStatus
+	// leaves it zero and the module sets it.
+	TimelapseSince time.Time `json:"timelapse_since,omitzero"`
 }
 
 // SDCard is the camera's SD card. The sizes are in MB.

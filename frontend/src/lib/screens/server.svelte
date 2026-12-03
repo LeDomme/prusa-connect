@@ -58,6 +58,9 @@
     void health.load();
   });
 
+  // The Health tab follows printers as they come and go, without a reload.
+  $effect(() => health.watch(ctx.fleet));
+
   // Maintenance loads again when the switch changes, and not when a new read
   // of the settings leaves the switch as it was.
   let loadedFor: boolean | undefined;

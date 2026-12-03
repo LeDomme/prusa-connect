@@ -424,6 +424,7 @@ The still images are the frames the device sends to PUT /api/v1/cameras/{camera}
 
 - **`snapshot_url`** url, optional, default none. An address this server fetches a still image from. Empty takes the images the camera sends.
 - **`stream_url`** url, optional, default none. An rtsp:// address of an H.264 stream, or an http:// address of an MJPEG stream. Empty is no stream.
+- **`min_interval`** duration, optional, default none. The shortest gap between images the device sends. Empty declares no interval. Used only when snapshot_url is empty.
 - **`stale`** duration, optional, default `5m`. How long a sent image is shown after it arrived. Past it this camera answers as one that has produced nothing.
 
 ### `core/mjpeg` {#core-mjpeg}

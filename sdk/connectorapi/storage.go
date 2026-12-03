@@ -103,6 +103,11 @@ type File struct {
 	PrinterModel  string  `json:"printer_model,omitempty"`
 	LayerHeightMM float64 `json:"layer_height_mm,omitempty"`
 	Material      string  `json:"material,omitempty"`
+	// ObjectsInfo is the slicer's objects_info value as the device sent it:
+	// the labelled objects of a print file with the outline of each, such as
+	// {"objects":[{"name":"Cube","polygon":[[10,10],[20,10],[20,20]]}]}. Like
+	// Preview it is filled only on Listing.Directory, and the host checks it.
+	ObjectsInfo string `json:"objects_info,omitempty"`
 }
 
 // Listing is one directory as the device reported it. Entries is empty for an

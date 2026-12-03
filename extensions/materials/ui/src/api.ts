@@ -97,6 +97,12 @@ export interface MaterialsService {
   deleteLocation(id: number, signal?: AbortSignal): Promise<void>;
   catalogue(signal?: AbortSignal): Promise<Catalogue>;
   download(signal?: AbortSignal): Promise<Catalogue>;
+  /** Sends the catalogue ZIP, telling `onProgress` the bytes sent of the total. */
+  upload(
+    file: Blob,
+    onProgress: (sent: number, total: number) => void,
+    signal?: AbortSignal,
+  ): Promise<Catalogue>;
   material(uuid: string, signal?: AbortSignal): Promise<Detail>;
   /** Makes a custom material and answers its uuid. */
   createCustom(fields: MaterialFields, signal?: AbortSignal): Promise<string>;
@@ -197,6 +203,8 @@ export const materialsOn = (host: ModuleHost): MaterialsService => {
     catalogue: async (signal) => await routes.readCatalogue({}, ended(signal)),
     download: async (signal) =>
       await routes.downloadCatalogue({}, ended(signal)),
+    upload: async (file, onProgress, signal) =>
+      await routes.uploadCatalogue({ body: file, onProgress }, ended(signal)),
     material: async (uuid, signal) =>
       await routes.getMaterial({ path: { uuid } }, ended(signal)),
     createCustom: async (fields, signal) =>

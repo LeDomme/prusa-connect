@@ -145,6 +145,7 @@
         catalogue.mayConfigure(row.kind),
         catalogue.modulesOn,
         catalogue.safeMode,
+        catalogue.mayAdministerOrg,
       ),
       t,
     );

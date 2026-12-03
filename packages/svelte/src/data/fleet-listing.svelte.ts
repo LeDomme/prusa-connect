@@ -54,6 +54,7 @@ const SORT_FIELDS: Record<SortField, true> = {
   state: true,
   last_seen: true,
   id: true,
+  camera: true,
 };
 
 const isSortField = (value: string | undefined): value is SortField =>

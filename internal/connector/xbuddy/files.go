@@ -461,6 +461,10 @@ type nodePayload struct {
 	PrinterModel     json.RawMessage `json:"printer_model"`
 	LayerHeight      json.RawMessage `json:"layer_height"`
 	FilamentType     json.RawMessage `json:"filament_type"`
+	// ObjectsInfo is the slicer's object outlines. The firmware passes an
+	// unknown header on as text, but a file prepared elsewhere may carry it as
+	// an object.
+	ObjectsInfo json.RawMessage `json:"objects_info"`
 }
 
 // fileInfoFrame is a FILE_INFO event as it arrives.
@@ -491,6 +495,7 @@ func listingFrom(raw json.RawMessage) (connectorapi.Listing, bool) {
 	directory.PrinterModel = headerText(frame.Data.PrinterModel)
 	directory.LayerHeightMM = layerHeightOf(frame.Data.LayerHeight)
 	directory.Material = headerText(frame.Data.FilamentType)
+	directory.ObjectsInfo = objectsInfoOf(frame.Data.ObjectsInfo)
 
 	entries := make([]connectorapi.File, 0, len(frame.Data.Children))
 	for _, child := range frame.Data.Children {
@@ -561,6 +566,21 @@ func headerText(raw json.RawMessage) string {
 	}
 
 	return strings.TrimSpace(text)
+}
+
+// objectsInfoOf reads objects_info as text or as an object, and empty for any
+// other type. The host bounds and parses it.
+func objectsInfoOf(raw json.RawMessage) string {
+	var text string
+	if json.Unmarshal(raw, &text) == nil {
+		return text
+	}
+
+	if json.Valid(raw) && raw[0] == '{' {
+		return string(raw)
+	}
+
+	return ""
 }
 
 // layerHeightOf reads the layer height in millimetres, and zero for any other

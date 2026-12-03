@@ -41,6 +41,20 @@ const SETTINGS = entry({
   size: 2048,
 });
 
+/** A file the board reported no date for. */
+const UNDATED: PrinterFileEntry = {
+  folder: false,
+  name: 'a-fw.bbf',
+  path: 'usb/a-fw.bbf',
+  read_only: false,
+  size: 1024,
+};
+const NEWER = entry({
+  name: 'z-new.bgcode',
+  path: 'usb/z-new.bgcode',
+  modified: '2026-09-20T10:30:00Z',
+});
+
 /** What the empty path answers: the drives, which the tab opens inside. */
 const DRIVES = [
   entry({ folder: true, name: 'usb', path: 'usb', size: 0 }),
@@ -144,10 +158,26 @@ const deleteBoth = async (): Promise<void> => {
     .click();
 };
 
+// A control hidden by a container query is not in the accessibility tree,
+// so a role locator cannot find it to say it is hidden.
+const columnHeader = (
+  container: HTMLElement,
+  name: string,
+): Element | undefined =>
+  [...container.querySelectorAll('th')].find(
+    (cell) => cell.textContent.trim() === name,
+  );
+
+const sortSelect = (container: HTMLElement): Element | null =>
+  container.querySelector('[aria-label="Sort by"]');
+
 describe('PrinterFilesPanel', () => {
   // Wide enough for every column and every row action; a phone-width pane
   // folds them, which the narrow cases below set up for themselves.
+  // The panel keeps the reader's sort in localStorage, so a sort one case
+  // picks would order the rows of every case after it.
   beforeEach(async () => {
+    localStorage.clear();
     await page.viewport(1400, 900);
   });
 
@@ -160,24 +190,9 @@ describe('PrinterFilesPanel', () => {
     expect(container.textContent).toContain('Sep 12, 2026');
   });
 
-  it('lists the folders first, then the files by name', async () => {
+  it('lists the folders first, then the newest files, and undated files last', async () => {
     const files = source({
-      entries: [
-        {
-          folder: false,
-          name: 'a-fw.bbf',
-          path: 'usb/a-fw.bbf',
-          read_only: false,
-          size: 1024,
-        },
-        PLATE,
-        FOLDER,
-        entry({
-          name: 'z-new.bgcode',
-          path: 'usb/z-new.bgcode',
-          modified: '2026-09-20T10:30:00Z',
-        }),
-      ],
+      entries: [UNDATED, PLATE, FOLDER, NEWER],
     });
     const { container } = await render(PrinterFilesPanel, {
       props: props({ files }),
@@ -190,7 +205,7 @@ describe('PrinterFilesPanel', () => {
 
     expect(
       names.map((text) => /models|z-new|bracket|a-fw/.exec(text)?.[0]),
-    ).toEqual(['models', 'a-fw', 'bracket', 'z-new']);
+    ).toEqual(['models', 'z-new', 'bracket', 'a-fw']);
   });
 
   // The page around the panel already draws a breadcrumb.
@@ -792,6 +807,113 @@ describe('PrinterFilesPanel', () => {
     await expect
       .element(page.getByRole('columnheader', { name: 'Modified' }))
       .toBeVisible();
+  });
+
+  it('offers the sort in a pane too narrow for the Modified column', async () => {
+    const { container } = await render(PrinterFilesPanel, {
+      props: props({ onUpload: () => undefined }),
+    });
+    container.style.width = '40rem';
+
+    await expect
+      .element(page.getByRole('combobox', { name: 'Sort by' }))
+      .toBeVisible();
+    expect(columnHeader(container, 'Modified')?.getClientRects()).toHaveLength(
+      0,
+    );
+  });
+
+  // The upload pane sits beside the list at this width. The select reads its
+  // width from the box around the list, the header from the table inside it.
+  it('offers no sort select where the Modified column shows', async () => {
+    const { container } = await render(PrinterFilesPanel, {
+      props: props({ onUpload: () => undefined }),
+    });
+    container.style.width = '80rem';
+
+    await expect
+      .element(page.getByRole('columnheader', { name: 'Modified' }))
+      .toBeVisible();
+    expect(sortSelect(container)?.getClientRects()).toHaveLength(0);
+  });
+
+  it('offers the sort in the cards view', async () => {
+    const { container } = await render(PrinterFilesPanel, { props: props() });
+    container.style.width = '80rem';
+    await page.getByRole('radio', { name: 'Cards' }).click();
+
+    await expect
+      .element(page.getByRole('combobox', { name: 'Sort by' }))
+      .toBeVisible();
+  });
+
+  // With a row ticked the view controls move to the row under the toolbar.
+  it('keeps the cards controls inside a phone-width pane with a row ticked', async () => {
+    await page.viewport(390, 844);
+    await render(PrinterFilesPanel, { props: props() });
+    await page.getByRole('radio', { name: 'Cards' }).click();
+    await page.getByRole('checkbox', { name: 'Select bracket.bgcode' }).click();
+
+    await expect
+      .element(page.getByRole('combobox', { name: 'Sort by' }))
+      .toBeVisible();
+    expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(
+      window.innerWidth,
+    );
+  });
+
+  it('sorts by name when the reader picks it, and keeps it', async () => {
+    const files = source({
+      entries: [PLATE, FOLDER, NEWER, UNDATED],
+    });
+    const order = (container: HTMLElement): (string | undefined)[] =>
+      [...container.querySelectorAll('tbody tr')].map(
+        (row) => /models|z-new|bracket|a-fw/.exec(row.textContent)?.[0],
+      );
+
+    const first = await render(PrinterFilesPanel, { props: props({ files }) });
+    first.container.style.width = '40rem';
+    await page.getByRole('combobox', { name: 'Sort by' }).click();
+    await page.getByRole('option', { name: 'Name' }).click();
+    await expect
+      .element(page.getByRole('combobox', { name: 'Sort by' }))
+      .toHaveTextContent('Name');
+    expect(order(first.container)).toEqual([
+      'models',
+      'a-fw',
+      'bracket',
+      'z-new',
+    ]);
+    await first.unmount();
+
+    const again = await render(PrinterFilesPanel, { props: props({ files }) });
+    await expect.element(page.getByText('z-new.bgcode')).toBeVisible();
+    expect(order(again.container)).toEqual([
+      'models',
+      'a-fw',
+      'bracket',
+      'z-new',
+    ]);
+  });
+
+  it('turns the order round from the direction buttons', async () => {
+    const files = source({ entries: [PLATE, FOLDER, NEWER, UNDATED] });
+    const { container } = await render(PrinterFilesPanel, {
+      props: props({ files }),
+    });
+    container.style.width = '40rem';
+    await page.getByRole('combobox', { name: 'Sort by' }).click();
+    await page.getByRole('option', { name: 'Name' }).click();
+    await page.getByRole('button', { name: 'Name: Descending' }).click();
+
+    await expect
+      .element(page.getByRole('button', { name: 'Name: Descending' }))
+      .toHaveAttribute('aria-pressed', 'true');
+    expect(
+      [...container.querySelectorAll('tbody tr')].map(
+        (row) => /models|z-new|bracket|a-fw/.exec(row.textContent)?.[0],
+      ),
+    ).toEqual(['models', 'z-new', 'bracket', 'a-fw']);
   });
 
   it('draws no drop zone without a taker for the files', async () => {

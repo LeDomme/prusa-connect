@@ -360,6 +360,9 @@
   ?install= link notices, which each need a typed or clicked sequence beyond
   the one played here, and the slot registry's refusals, which need a loaded
   module bundle.
+  Omitted Kind Manager: a story answers the access check by its query, and the
+  kind it asks about is in the body. The Extension Actions and Extension Switch
+  stories show the greyed Install, Update and switch.
 -->
 
 <Story name="Installed And Available">

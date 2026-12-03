@@ -50,6 +50,7 @@ interface Calls {
   listed: string[];
   uploaded: string[];
   deleted: string[];
+  deletedBatches: string[][];
   moved: string[];
   stated: string[];
 }
@@ -71,6 +72,7 @@ const stubClient = (
     listed: [],
     uploaded: [],
     deleted: [],
+    deletedBatches: [],
     moved: [],
     stated: [],
   };
@@ -147,6 +149,14 @@ const stubClient = (
       held[at] = (held[at] ?? []).filter(
         (row) => row.path !== request.query.path,
       );
+
+      return Promise.resolve();
+    },
+    deleteStorageEntries: (request) => {
+      const at = `${request.path.storage}:`;
+      const paths = request.body.paths;
+      calls.deletedBatches.push([...paths]);
+      held[at] = (held[at] ?? []).filter((row) => !paths.includes(row.path));
 
       return Promise.resolve();
     },
@@ -536,6 +546,126 @@ describe('Storage', () => {
 
     expect(calls.deleted).toEqual(['cube.bgcode']);
     expect(store.files).toEqual([]);
+  });
+
+  it('removes the entries in one request and lists the directory once', async () => {
+    const { client, calls } = stubClient([storageOf('local')], {
+      'local:': [
+        fileOf('cube.bgcode', 'cube.bgcode'),
+        fileOf('gear.bgcode', 'gear.bgcode'),
+      ],
+    });
+    const store = createStorage(client);
+    await store.open('local');
+
+    const outcome = await store.removeAll('local', [
+      'cube.bgcode',
+      'gear.bgcode',
+    ]);
+
+    expect(outcome).toEqual({ kind: 'removed' });
+    expect(calls.deletedBatches).toEqual([['cube.bgcode', 'gear.bgcode']]);
+    expect(calls.listed).toEqual(['local:', 'local:']);
+    expect(store.files).toEqual([]);
+    expect(store.error).toBeUndefined();
+  });
+
+  it('sends more than a thousand entries in batches of a thousand', async () => {
+    const paths = Array.from(
+      { length: 2500 },
+      (_, at) => `f${String(at)}.gcode`,
+    );
+    const { client, calls } = stubClient([storageOf('local')], {
+      'local:': paths.map((path) => fileOf(path, path)),
+    });
+    const store = createStorage(client);
+    await store.open('local');
+
+    await store.removeAll('local', paths);
+
+    expect(calls.deletedBatches.map((batch) => batch.length)).toEqual([
+      1000, 1000, 500,
+    ]);
+    expect(calls.deletedBatches.flat()).toEqual(paths);
+    expect(calls.listed).toEqual(['local:', 'local:']);
+    expect(store.files).toEqual([]);
+  });
+
+  // The endpoint answers a partial delete with one code and no names, so the
+  // store lists the folder again and the caller reads what stayed.
+  it('keeps the refusal and lists what stayed', async () => {
+    const { client } = stubClient([storageOf('local')], {
+      'local:': [
+        fileOf('cube.bgcode', 'cube.bgcode'),
+        fileOf('gear.bgcode', 'gear.bgcode'),
+      ],
+    });
+    const partial: StorageClient = {
+      ...client,
+      deleteStorageEntries: (request) =>
+        client
+          .deleteStorageEntries({
+            ...request,
+            body: { paths: ['gear.bgcode'] },
+          })
+          .then(() =>
+            Promise.reject(
+              new StubApiError('core.storage/DELETE_INCOMPLETE', 500),
+            ),
+          ),
+    };
+    const store = createStorage(partial);
+    await store.open('local');
+
+    const outcome = await store.removeAll('local', [
+      'cube.bgcode',
+      'gear.bgcode',
+    ]);
+
+    expect(outcome.kind === 'refused' && outcome.fault.code).toBe(
+      'core.storage/DELETE_INCOMPLETE',
+    );
+    expect(store.error?.code).toBe('core.storage/DELETE_INCOMPLETE');
+    expect(store.filesLoading).toBe(false);
+    expect(store.files.map((row) => row.path)).toEqual(['cube.bgcode']);
+  });
+
+  // A refused batch followed by ones that went through is still a refusal,
+  // and the batches after it are sent all the same.
+  it('sends every batch and keeps the refusal a later batch would hide', async () => {
+    const paths = Array.from(
+      { length: 2500 },
+      (_, at) => `f${String(at)}.gcode`,
+    );
+    const { client } = stubClient([storageOf('local')], {
+      'local:': paths.map((path) => fileOf(path, path)),
+    });
+    const codes = [
+      'core.storage/DELETE_INCOMPLETE',
+      undefined,
+      'core.storage/INVALID_PATH',
+    ];
+    const sent: number[] = [];
+    const refusing: StorageClient = {
+      ...client,
+      deleteStorageEntries: (request) => {
+        const code = codes[sent.length];
+        sent.push(request.body.paths.length);
+
+        return code === undefined
+          ? client.deleteStorageEntries(request)
+          : Promise.reject(new StubApiError(code, 500));
+      },
+    };
+    const store = createStorage(refusing);
+
+    const outcome = await store.removeAll('local', paths);
+
+    expect(sent).toEqual([1000, 1000, 500]);
+    expect(outcome.kind === 'refused' && outcome.fault.code).toBe(
+      'core.storage/DELETE_INCOMPLETE',
+    );
+    expect(store.error?.code).toBe('core.storage/DELETE_INCOMPLETE');
   });
 
   it('moves each entry and lists the directory once at the end', async () => {
@@ -956,6 +1086,41 @@ describe('Storage reset during a move', () => {
     await move;
 
     expect(calls.moved).toEqual(['cube.bgcode->models/cube.bgcode']);
+    expect(calls.listed).toEqual([]);
+  });
+});
+
+describe('Storage reset during a delete', () => {
+  it('sends none of the batches left after a reset', async () => {
+    const paths = Array.from(
+      { length: 2500 },
+      (_, at) => `f${String(at)}.gcode`,
+    );
+    const { client, calls } = stubClient([storageOf('local')], {
+      'local:': paths.map((path) => fileOf(path, path)),
+    });
+    let answer: (() => void) | undefined;
+    // Only the first batch waits, so a batch sent after the reset is counted
+    // and does not hang the test.
+    const deleting: StorageClient = {
+      ...client,
+      deleteStorageEntries: (...args) =>
+        answer === undefined
+          ? new Promise((resolve, reject) => {
+              answer = () => {
+                client.deleteStorageEntries(...args).then(resolve, reject);
+              };
+            })
+          : client.deleteStorageEntries(...args),
+    };
+    const store = createStorage(deleting);
+    const removing = store.removeAll('local', paths);
+
+    store.reset();
+    answer?.();
+
+    expect(await removing).toEqual({ kind: 'stopped' });
+    expect(calls.deletedBatches.map((batch) => batch.length)).toEqual([1000]);
     expect(calls.listed).toEqual([]);
   });
 });

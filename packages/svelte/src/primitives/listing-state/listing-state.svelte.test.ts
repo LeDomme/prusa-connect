@@ -8,6 +8,7 @@ import {
   type FacetDimension,
   ListingState,
   type ListingStore,
+  type Sort,
 } from './listing-state.svelte';
 
 const FIELDS: ListField[] = [
@@ -261,6 +262,7 @@ describe('ListingState with the server paging', () => {
     rows: readonly string[],
     total: number,
     store: ListingStore = fakeStore(),
+    initialSort?: Sort,
   ) =>
     new ListingState({
       id: 'printers',
@@ -270,6 +272,7 @@ describe('ListingState with the server paging', () => {
       store,
       rows: () => rows,
       total: () => total,
+      initialSort,
     });
 
   const dimensionWith = (selected: string[]): FacetDimension => ({
@@ -307,6 +310,41 @@ describe('ListingState with the server paging', () => {
     served([], 0, store).setSort('name', 'desc');
 
     expect(served([], 0, store).sort).toEqual({ field: 'name', order: 'desc' });
+  });
+
+  it('opens on the initial sort until a reader picks one', () => {
+    const state = served([], 0, fakeStore(), {
+      field: 'modified',
+      order: 'desc',
+    });
+
+    expect(state.sort).toEqual({ field: 'modified', order: 'desc' });
+  });
+
+  it('keeps a stored sort over the initial one', () => {
+    const store = fakeStore({
+      'listing.printers': JSON.stringify({
+        sort: { field: 'name', order: 'asc' },
+      }),
+    });
+
+    expect(
+      served([], 0, store, { field: 'modified', order: 'desc' }).sort,
+    ).toEqual({ field: 'name', order: 'asc' });
+  });
+
+  // A reader who never picked a sort follows a later change of the default.
+  it('stores no sort the reader did not pick', () => {
+    const store = fakeStore();
+    served([], 0, store, {
+      field: 'modified',
+      order: 'desc',
+    }).view.onValueChange('table');
+
+    expect(served([], 0, store, { field: 'name', order: 'asc' }).sort).toEqual({
+      field: 'name',
+      order: 'asc',
+    });
   });
 
   it('reads a malformed stored sort as none', () => {

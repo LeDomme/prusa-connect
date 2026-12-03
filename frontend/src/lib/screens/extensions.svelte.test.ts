@@ -170,6 +170,8 @@ describe('the Extensions room', () => {
 });
 
 const PARTS = 'github.com/prusa3d/parts';
+const INSTALL_LOCKED =
+  'Only an organization administrator can install and update extensions.';
 const PARTS_NAMESPACE = 'com.github.aux.prusa3d.parts';
 
 const partsOffer = (over: Record<string, unknown> = {}) => ({
@@ -1274,8 +1276,62 @@ describe('what a person may do on the Extensions room', () => {
       .element(page.getByRole('switch', { name: 'Read the marketplace' }))
       .toBeDisabled();
     await expect
-      .element(page.getByText(/Only an organization administrator/u))
+      .element(
+        page.getByText(
+          'Only an organization administrator can switch the marketplace.',
+        ),
+      )
       .toBeVisible();
+  });
+
+  // Installing takes an organization administrator whatever kind the person
+  // manages, so a sink manager sees Install greyed and is told why.
+  it('greys install for a kind manager who is no organization administrator', async () => {
+    await openCatalogue({
+      'GET /api/v1/modules/index': json(200, {
+        items: [partsOffer()],
+        marketplace: marketplace(),
+      }),
+      'POST /api/v1/access/check': accessFor(['sink']),
+    });
+
+    const row = await rowOf(PARTS);
+    await expect
+      .element(row.getByRole('button', { name: 'Install' }))
+      .toBeDisabled();
+    await expect.element(page.getByText(INSTALL_LOCKED)).toBeVisible();
+  });
+
+  it('locks the install switch of a local offer for a kind manager who is no organization administrator', async () => {
+    await openCatalogue({
+      'GET /api/v1/modules/index': json(200, {
+        items: [partsOffer({ origin: 'local', source: '/srv/releases/parts' })],
+      }),
+      'POST /api/v1/access/check': accessFor(['sink']),
+    });
+
+    const row = await rowOf(PARTS);
+    await expect.element(row.getByRole('switch')).toBeDisabled();
+    await expect
+      .element(
+        row.getByText('Only an organization administrator can install it.'),
+      )
+      .toBeVisible();
+  });
+
+  it('says once that a read-only person may not install', async () => {
+    await openCatalogue({
+      'GET /api/v1/modules/index': json(200, {
+        items: [partsOffer()],
+        marketplace: marketplace(),
+      }),
+      'POST /api/v1/access/check': accessFor([]),
+    });
+
+    await expect
+      .element(page.getByText(/Only an administrator can install/u))
+      .toBeVisible();
+    expect(document.querySelector('[data-part="install-locked"]')).toBeNull();
   });
 });
 
@@ -1347,6 +1403,32 @@ describe('a link from the marketplace', () => {
       )
       .toBeVisible();
     expect(go).toHaveBeenCalledWith('/settings/extensions', { replace: true });
+  });
+
+  it('asks nothing of a kind manager who is no organization administrator', async () => {
+    await openLink(`?install=${encodeURIComponent(PARTS)}`, {
+      'POST /api/v1/access/check': accessFor(['sink']),
+    });
+
+    await expect
+      .element(page.getByText(/The link asks to install/u))
+      .toBeVisible();
+    expect(page.getByRole('alertdialog').elements()).toHaveLength(0);
+  });
+
+  it('tells a kind manager a release is installed rather than refusing', async () => {
+    await openLink(`?install=${encodeURIComponent(PARTS)}&version=0.2.0`, {
+      'GET /api/v1/modules/index': json(200, {
+        items: [partsOffer({ installed: true, installed_version: '0.2.0' })],
+        marketplace: marketplace(),
+      }),
+      'POST /api/v1/access/check': accessFor(['sink']),
+    });
+
+    await expect
+      .element(page.getByText(/is already installed in the release/u))
+      .toBeVisible();
+    expect(page.getByRole('alertdialog').elements()).toHaveLength(0);
   });
 
   it('asks nothing of a person who may not install', async () => {

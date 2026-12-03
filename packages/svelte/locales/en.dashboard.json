@@ -19,8 +19,6 @@
   "dashboard.camera.option": "{printer} ({camera})",
   "dashboard.camera.pick": "Pick a camera",
   "dashboard.camera.pickNote": "Open the settings of this card and choose which camera it shows.",
-  "dashboard.camera.silent": "The camera sends no pictures.",
-  "dashboard.camera.silentNote": "It is known, but it is not sending pictures now.",
   "dashboard.camera.title": "Camera",
   "dashboard.camera.unreadable": "The cameras could not be read.",
   "dashboard.card.failed": "This card failed",

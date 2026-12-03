@@ -975,6 +975,7 @@ Sign in, and the app draws what the manifest declared:
 | `file-tab` | `file_tab` | A tab of the module's own on a file's page, after the core's tabs. |
 | `camera-section` | `camera_section` | A section under each camera in a printer's Cameras tab. A module draws nothing for a camera it does not know. |
 | `camera-view` | `camera_view` | The live view of a camera of a type the module offers, drawn over its picture while a person plays it. |
+| `camera-overlay` | `camera_overlay` | The controls of a camera of a type the module offers, drawn over its picture wherever the picture is drawn. |
 | `device-file-action` | `device_file_action` | An item in the action menu of each file on a printer's Files tab. A folder has none. |
 | `device-upload-action` | `device_upload_action` | A choice in the question a file dropped on a printer's page asks. The action runs once the copy is on its way. |
 | `device-header` | `device_header` | A place under a printer's header and telemetry, above its tabs, with no frame or heading of the host's. |
@@ -1939,7 +1940,8 @@ starts when the operator approved none of its calls, and each call answers
 A `GET` needs `view_resource` on the instance and everything else needs `operate_resource`, decided by the same graph as every other path under `/api/v1`. A caller the graph gives nothing is refused with `core.auth/ACCESS_DENIED` before the module runs. On a fresh server the one subject is administrator of `org:local` and holds both.
 
 A browser that opens your module's address with no credential gets a page
-from the core instead of the 401 problem document. The page shows your
+from the core instead of the 401 problem document. It is answered 200, because
+a web view replaces a page answered 401 with its own error. The page shows your
 manifest's `title` and `summary`, and your module does not run. The rules are
 [ADR-20261125-eeh](../../../decisions/20261125-eeh-a-browser-with-no-credential-gets-a-page-at-a-module-address.md).
 

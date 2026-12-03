@@ -98,6 +98,24 @@ describe('SignInScreen', () => {
       .toBeVisible();
   });
 
+  it('offers no password form on a name an open server refused', async () => {
+    await render(SignInScreen, {
+      props: {
+        error: {
+          code: 'core.auth/HOST_REFUSED',
+          status: 403,
+          params: { name: 'farm.example.com:8080' },
+        },
+        onSignIn: () => undefined,
+      },
+    });
+
+    await expect
+      .element(page.getByText(/open the server by its IP address/i))
+      .toBeVisible();
+    expect(page.getByLabelText('Password').query()).toBe(null);
+  });
+
   it('refuses a second attempt while the first is in flight', async () => {
     const onSignIn = vi.fn();
     await render(SignInScreen, { props: { busy: true, onSignIn } });

@@ -47,14 +47,30 @@ func theInstallerOver(t *testing.T, allowed bool, plane runningModules) (*module
 		core, configPath, decidingGraph{allowed: allowed}, plane, nil, nil, discard()), configPath
 }
 
-// decidingGraph answers the one question the installer asks, and records the
-// kind it was asked about.
-type decidingGraph struct{ allowed bool }
+// decidingGraph answers the installer's two questions apart: allowed is
+// whether the caller may configure a kind, and notAdmin refuses them the
+// organization.
+type decidingGraph struct {
+	allowed  bool
+	notAdmin bool
+}
 
 func (g decidingGraph) Can(
 	_ context.Context, _ authz.Subject, _ authz.Action, _ authz.Object,
 ) (bool, error) {
 	return g.allowed, nil
+}
+
+// Grants answers as the graph answers an organization admin, and refuses as
+// it refuses anyone else.
+func (g decidingGraph) Grants(
+	_ context.Context, _ authz.Subject, object authz.Object,
+) ([]authz.Tuple, error) {
+	if g.notAdmin {
+		return nil, fault.New(authz.CodeAccessDenied(), "no admin role on "+object.String())
+	}
+
+	return nil, nil
 }
 
 func TestInstallingOverHTTPWritesTheSameDeclarationTheCommandWrites(t *testing.T) {
@@ -114,6 +130,8 @@ func TestInstallingWithoutApproveReportsWhatTheModuleAsksFor(t *testing.T) {
 }
 
 // The graph decides, and a refusal leaves the deployment exactly as it was.
+// The caller administers the organization and may not configure the kind
+// the manifest declares, so the refusal is the kind's.
 func TestACallerTheGraphRefusesWritesNothing(t *testing.T) {
 	t.Parallel()
 
@@ -129,6 +147,11 @@ func TestACallerTheGraphRefusesWritesNothing(t *testing.T) {
 
 	require.ErrorAs(t, err, &raised)
 	require.Equal(t, authz.CodeAccessDenied(), raised.Code())
+	require.Contains(t, err.Error(), "the sink resource kind")
+	params, err := json.Marshal(raised.Params())
+	require.NoError(t, err)
+	require.Contains(t, string(params), `"object":"resource_kind:sink"`)
+	require.Contains(t, string(params), `"action":"configure_resource"`)
 
 	rows, err := resource.Installed(
 		resource.Paths{File: configPath, Overlay: installer.core.Overlay})

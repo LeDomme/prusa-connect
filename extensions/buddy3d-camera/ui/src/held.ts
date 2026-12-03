@@ -6,18 +6,26 @@ import type { ModuleHost } from '@prusa/connect-ui/slots';
 import { Buddy3d } from './buddy3d.svelte';
 
 interface Held {
+  readonly host: ModuleHost;
   readonly store: Buddy3d;
   readonly t: ModuleHost['t'];
+  readonly namespace: string;
 }
 
 let current: Held | undefined;
 
 export const hold = (host: ModuleHost): void => {
-  current = { store: new Buddy3d(host), t: host.t };
+  current = {
+    host,
+    store: new Buddy3d(host),
+    t: host.t,
+    namespace: host.namespace,
+  };
 };
 
 export const held = (): Held => {
-  if (current === undefined) throw new Error('buddy3d-camera: the module was not set up');
+  if (current === undefined)
+    throw new Error('buddy3d-camera: the module was not set up');
 
   return current;
 };

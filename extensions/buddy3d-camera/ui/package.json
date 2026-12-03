@@ -14,7 +14,8 @@
   "dependencies": {
     "@prusa/connect": "0.1.0",
     "@prusa/connect-ui": "0.1.0",
-    "buddy3d-camera-client": "link:../client"
+    "buddy3d-camera-client": "link:../client",
+    "@lucide/svelte": "1.58.0"
   },
   "devDependencies": {
     "@prusa/frontend-standards": "0.1.0",

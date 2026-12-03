@@ -47,8 +47,8 @@ core:
     addr: ":8080"
     # The certificate a browser verifies, and its private key. Both empty is
     # plain HTTP, which is the default. Set them to serve HTTPS directly
-    # instead of behind a proxy. There is no minimum-version key: a browser
-    # reaches this listener, and the floor is TLS 1.3.
+    # instead of behind a proxy. There is no minimum-version key: the floor is
+    # TLS 1.2, because PrusaSlicer 2.9 speaks nothing newer.
     tls:
       certificate: ""
       key: ""

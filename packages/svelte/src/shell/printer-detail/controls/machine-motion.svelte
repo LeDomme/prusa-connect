@@ -94,20 +94,22 @@
     y: reading(AXIS_Y_PATH),
     z: reading(AXIS_Z_PATH),
   });
-  const rangeOK = (axis: Axis, position: number | undefined) =>
+  // A printer may stand past its plate (an MK4 homes to X −1, Y −4); any
+  // reported position moves, and the firmware keeps the travel limits.
+  const known = (position: number | undefined) =>
+    position !== undefined && Number.isFinite(position);
+  // A target lies on the plate, or between the plate and a reading past it:
+  // no move takes the head further from the plate. The step, drag and slider
+  // already keep to this; it is checked again before a move is sent.
+  const reachable = (axis: Axis, from: number, to: number) =>
     limits !== undefined &&
-    position !== undefined &&
-    Number.isFinite(position) &&
-    position >= 0 &&
-    position <= limits[axis];
+    Number.isFinite(to) &&
+    to >= Math.min(0, from) &&
+    to <= Math.max(limits[axis], from);
   const coordinateXyDisabled = $derived(
-    xyBlocked ||
-      !rangeOK('x', exactPosition.x) ||
-      !rangeOK('y', exactPosition.y),
+    xyBlocked || !known(exactPosition.x) || !known(exactPosition.y),
   );
-  const coordinateZDisabled = $derived(
-    zBlocked || !rangeOK('z', exactPosition.z),
-  );
+  const coordinateZDisabled = $derived(zBlocked || !known(exactPosition.z));
   const coordinateHomeDisabled = $derived(blocked(home, motionBusy));
   const coordinateReason = $derived.by(() => {
     if (coordinateXyDisabled && coordinateZDisabled && !motionBusy) {
@@ -118,11 +120,10 @@
       return t('printerDetailControls.coordinates.noPosition');
     }
     // One axis can be off by its reading alone while the other still moves.
-    const outOfRange =
-      (!xyBlocked &&
-        (!rangeOK('x', exactPosition.x) || !rangeOK('y', exactPosition.y))) ||
-      (!zBlocked && !rangeOK('z', exactPosition.z));
-    if (outOfRange && !motionBusy)
+    const unread =
+      (!xyBlocked && (!known(exactPosition.x) || !known(exactPosition.y))) ||
+      (!zBlocked && !known(exactPosition.z));
+    if (unread && !motionBusy)
       return t('printerDetailControls.coordinates.noPosition');
     return undefined;
   });
@@ -223,7 +224,7 @@
     const delta = (axis: Axis) => {
       const from = exactPosition[axis];
       const to = target[axis];
-      return to !== undefined && rangeOK(axis, to) && from !== undefined
+      return to !== undefined && from !== undefined && reachable(axis, from, to)
         ? Number((to - from).toFixed(3))
         : 0;
     };
@@ -251,7 +252,8 @@
     );
   }
 
-  let step = $state(1);
+  // The same 10 mm the coordinates panel starts on.
+  let step = $state(10);
 
   const uid = $props.id();
 

@@ -131,8 +131,9 @@ export interface InstallOutcome {
 
 /**
  * The resource kinds a module can be declared under. The server lets a
- * person install, update and remove modules when they may configure any of
- * them, and each module only under its own kind.
+ * person read the module listing and remove modules when they may configure
+ * any of them, and each module only under its own kind. Installing and
+ * updating also take an organization administrator.
  */
 export const MODULE_KINDS: readonly string[] = [
   'storage',
@@ -394,9 +395,10 @@ export class ModuleCatalogue {
   }
 
   /**
-   * Whether the person may install, update and remove modules at all, and
-   * undefined until the server has said. The server decides again on every
-   * request, so an unknown answer leaves the actions to it.
+   * Whether the person may manage modules at all, and undefined until the
+   * server has said. Installing and updating also take mayAdministerOrg. The
+   * server decides again on every request, so an unknown answer leaves the
+   * actions to it.
    */
   get mayManage(): boolean | undefined {
     const access = this.#access;
@@ -408,7 +410,11 @@ export class ModuleCatalogue {
     return answers.length === MODULE_KINDS.length ? false : undefined;
   }
 
-  /** Whether the person may switch the marketplace, which takes an organization administrator. */
+  /**
+   * Whether the person is an organization administrator, who alone switches
+   * the marketplace and installs or updates a module. An administrator
+   * configures every kind, so the auth kind stands for the organization.
+   */
   get mayAdministerOrg(): boolean | undefined {
     return this.#access?.[ORG_ADMIN_KIND];
   }

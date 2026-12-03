@@ -7,6 +7,33 @@ Write the entry in the same change as the code. One bullet per behaviour a
 person outside this repository can observe: a route, a setting, a screen, a
 refusal. Name the route and the setting key, never a function or a file.
 
+## 0.3.0 - 2026-11-28
+
+### Added
+
+- `POST /catalogue/upload` takes the catalogue ZIP as the request body and imports it, so a server with no internet can load the catalogue. The Catalogue tab under Settings, Extensions, has an Upload ZIP button for it.
+- The update grants the upload route, as the install does. An instance whose config leaves the route out of `service.staged_routes` refuses uploads with `materials/UPLOAD_NOT_APPROVED`.
+- `catalogue_path` names a catalogue ZIP on the server's disk, imported each time the module starts. While it is set, the download and the upload are refused with `materials/CATALOGUE_MANAGED`.
+- The Catalogue tab shows which step an import is on, with a bar for the upload and for saving the rows.
+
+### Changed
+
+- `materials/IMPORT_RUNNING` says a catalogue import is running, not a download, since the import may come from an upload or from `catalogue_path`.
+- A core before 0.1.0-beta.2 refuses this release.
+
+## 0.2.9 - 2026-11-26
+
+### Fixed
+
+- A spool added with Add to Materials from a tag that carries only the nominal weight of its package takes that weight, less what the printer reports used. The core reports that weight from the release after 0.1.0, and before, such a spool was added with 0 g.
+- A spool added at 0 g before its printer reported a weight takes the weight when the printer next reports its tag. A weight a person typed stays.
+- `PATCH /spools/{id}` takes a remaining weight while the spool is on a tool, and the edit dialog offers the field. The printer counts down from the weight typed.
+- The tile of a tagged spool that Materials does not hold yet shows what its tag says is left, and `GET /printers/{device}/tools` reports it used as `reported.consumed_weight_g`.
+- A spool from a tag with no known weight shows "Weight unknown" on its tile, in its row and in the spool picker, rather than 0 g. A weight typed for it also sets its `full_weight_g`.
+
+- A filament diameter from the catalogue is read in millimetres, as the catalogue writes it since 2026-11-23. Before, 1.75 mm was kept as 1 µm. A spool added from such a package then counted almost no grams for what the printer extruded.
+- The update repairs a package and a spool that kept such a diameter: 1 µm becomes 1.75 mm, 2 µm becomes 2.85 mm and 3 µm becomes 3 mm. The grams such a spool did not count are not added back, so weigh it and type the weight left.
+
 ## 0.2.8 - 2026-11-24
 
 ### Changed

@@ -12,14 +12,15 @@ rewrite:
 The server can encrypt two connections, each on its own:
 
 - **The web app and the API.** With a certificate and its key in
-  `core.api.tls`, the server speaks HTTPS, with TLS 1.3 and newer.
-- **The printers.** A printer speaks TLS 1.2 with one ECDSA cipher suite, which
-  is older than what the web app speaks. So encrypted printers connect on a
-  listener of their own, on another port, written under the connector in
-  `core.connectors.<name>.config.listener`. See [Printers](printers.md).
+  `core.api.tls`, the server speaks HTTPS, with TLS 1.2 and newer. PrusaSlicer
+  2.9 speaks nothing newer than 1.2.
+- **The printers.** A printer speaks TLS 1.2 with one ECDSA cipher suite and
+  checks the certificate against the CA certificate on its USB stick. So
+  encrypted printers connect on a listener of their own, on another port,
+  written under the connector in `core.connectors.<name>.config.listener`. See
+  [Printers](printers.md).
 
-Once the web app is encrypted, printers cannot use its port at all, so they
-need that listener, encrypted or not.
+Once the web app is encrypted, printers need that listener, encrypted or not.
 
 The setup wizard has a step for both. It can make the certificates for you: a
 root certificate of the server's own, and two it signs, one for the web app and

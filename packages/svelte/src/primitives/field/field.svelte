@@ -19,15 +19,14 @@
   how a caller focuses the control the way React's `ref` does.
 
   The invalid classes go on the control and not on this box, because the red
-  edge belongs to the thing that holds the wrong value. The `aria-invalid`
-  selector outscores the control's resting `border-input`, so the paint lands
-  without `!important`.
+  edge belongs to the thing that holds the wrong value.
 -->
 <script lang="ts">
   import type { Component } from 'svelte';
 
   import Label from '../label/label.svelte';
   import type { FieldControlProps, FieldProps } from './types';
+  import { INVALID_CONTROL } from './variants';
 
   let {
     label,
@@ -55,9 +54,6 @@
   // `FieldControl` is `Component<never>` so any control fits; the field writes
   // only the four props `FieldControlProps` names, which a control accepts.
   const Wrapped = $derived(Control as Component<FieldControlProps>);
-
-  const invalidControl =
-    'aria-invalid:border-destructive aria-invalid:focus-visible:ring-destructive';
 
   const id = $props.id();
   // A caller that named its control keeps that name, so an id it points at
@@ -95,7 +91,7 @@
     id={controlId}
     aria-describedby={describes === '' ? undefined : describes}
     aria-invalid={error ? true : undefined}
-    class={[controlProps?.class, error && invalidControl]}
+    class={[controlProps?.class, error && INVALID_CONTROL]}
   />
   {#if description}
     <p id={descriptionId} class="col-span-full text-sm text-muted-foreground">

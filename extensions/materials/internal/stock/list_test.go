@@ -75,7 +75,7 @@ func listStore(t *testing.T, engine dbtest.Engine) *Store {
 	t.Helper()
 
 	s := New(dbtest.Open(t, engine.Grant(t)), engine.Name)
-	if _, _, err := s.ReplaceCatalogue(context.Background(), listCatalogue(), t0); err != nil {
+	if _, _, err := s.ReplaceCatalogue(context.Background(), listCatalogue(), t0, nil); err != nil {
 		t.Fatal(err)
 	}
 
@@ -384,7 +384,7 @@ func TestTheListKeepsASpoolWhoseMaterialLeftTheCatalogue(t *testing.T) {
 			next.Materials = next.Materials[1:]
 			next.Packages = nil
 
-			if _, _, err := s.ReplaceCatalogue(context.Background(), next, t0); err != nil {
+			if _, _, err := s.ReplaceCatalogue(context.Background(), next, t0, nil); err != nil {
 				t.Fatal(err)
 			}
 
@@ -485,7 +485,7 @@ func TestTheListPagesAndTotals(t *testing.T) {
 				)
 			}
 
-			if _, _, err := s.ReplaceCatalogue(context.Background(), snap, t0); err != nil {
+			if _, _, err := s.ReplaceCatalogue(context.Background(), snap, t0, nil); err != nil {
 				t.Fatal(err)
 			}
 
@@ -554,7 +554,7 @@ func TestTheListCapsItsPageAt100(t *testing.T) {
 				)
 			}
 
-			if _, _, err := s.ReplaceCatalogue(context.Background(), snap, t0); err != nil {
+			if _, _, err := s.ReplaceCatalogue(context.Background(), snap, t0, nil); err != nil {
 				t.Fatal(err)
 			}
 
@@ -685,7 +685,7 @@ func TestListRealZip(t *testing.T) {
 	db, grant := dbtest.SQLite(t)
 	s, ctx := New(db, grant.Engine), context.Background()
 
-	if _, _, err = s.ReplaceCatalogue(ctx, snap, time.Now()); err != nil {
+	if _, _, err = s.ReplaceCatalogue(ctx, snap, time.Now(), nil); err != nil {
 		t.Fatal(err)
 	}
 
@@ -761,7 +761,7 @@ func TestTheListFiltersByColourFamily(t *testing.T) {
 					ColorRGBA: "#ff7f00ff",
 				},
 			)
-			if _, _, err := s.ReplaceCatalogue(ctx, snap, t0); err != nil {
+			if _, _, err := s.ReplaceCatalogue(ctx, snap, t0, nil); err != nil {
 				t.Fatal(err)
 			}
 

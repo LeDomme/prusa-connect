@@ -26,10 +26,12 @@ export type ErrorCode =
   | "core.auth/CREDENTIAL_EXPIRED"
   | "core.auth/CREDENTIAL_REFUSED"
   | "core.auth/CREDENTIAL_UNKNOWN"
+  | "core.auth/CROSS_ORIGIN_REFUSED"
   | "core.auth/DECLARATION_REFUSED"
   | "core.auth/DECLARED_GRANT_REFUSED"
   | "core.auth/DEVICE_KIND_CONFLICT"
   | "core.auth/GRAPH_UNAVAILABLE"
+  | "core.auth/HOST_REFUSED"
   | "core.auth/INVALID_DEVICE_NAME"
   | "core.auth/INVALID_ID"
   | "core.auth/INVALID_SCOPE"
@@ -147,6 +149,7 @@ export type ErrorCode =
   | "core.resource/MODULE_REQUESTS_CHANGED"
   | "core.resource/MODULE_REQUIRED_BY"
   | "core.resource/MODULE_UPDATE_ROLLED_BACK"
+  | "core.resource/RELEASE_SOURCE_UNAVAILABLE"
   | "core.resource/SAFE_MODE"
   | "core.resource/STATE_NOT_CONFIGURED"
   | "core.resource/UPGRADE_CONFLICT"
@@ -227,10 +230,12 @@ export const errorCodes: Readonly<Record<ErrorCode, ErrorCodeEntry>> = {
   "core.auth/CREDENTIAL_EXPIRED": { status: 422, retryable: false, params: ["expires_at"], summary: "The requested expiry has already passed", action: "Send an expires_at in the future, or omit it to take the default lifetime." },
   "core.auth/CREDENTIAL_REFUSED": { status: 422, retryable: false, params: ["subject"], summary: "An api credential cannot be minted for that subject on this server", action: "Mint it for a person or a service account, on a deployment that has a login configured." },
   "core.auth/CREDENTIAL_UNKNOWN": { status: 404, retryable: false, params: ["credential"], summary: "No api credential has that id", action: "List your credentials and use an id from the listing. A revoked credential is gone and needs no second revocation." },
+  "core.auth/CROSS_ORIGIN_REFUSED": { status: 403, retryable: false, params: ["method", "path"], summary: "A page on another origin sent a write", action: "Send it from a page this server serves, or add the page's origin under Settings, allowed origins. A client that is not a browser sends no Origin header and is not refused." },
   "core.auth/DECLARATION_REFUSED": { status: 400, retryable: false, params: ["object", "type", "name"], summary: "The extension may not declare a permission on that object", action: "Declare on a resource kind this extension contributes, which is resource_kind:<namespace>/<name>. A permission declared on a core object type is held by every administrator of every object of that type." },
   "core.auth/DECLARED_GRANT_REFUSED": { status: 400, retryable: false, params: ["object", "type", "name", "action", "kind"], summary: "The declared permission cannot be granted that way", action: "Grant a declared permission on a device whose kind an installed adapter declared it for. An org, a group and a device group span device kinds, a retired name is never reused, and a condition may not qualify a read action." },
   "core.auth/DEVICE_KIND_CONFLICT": { status: 409, retryable: false, params: ["id", "kind"], summary: "That identifier already names a device of another kind", action: "Give the device an identifier no other device uses. The directory is one identifier space, so a camera registered over a printer of the same identifier would carry that printer's grants." },
   "core.auth/GRAPH_UNAVAILABLE": { status: 500, retryable: true, params: [], summary: "The authorization graph could not be read", action: "Nothing the caller can do. Quote the trace id when reporting it." },
+  "core.auth/HOST_REFUSED": { status: 403, retryable: false, params: ["name"], summary: "This server serves no request with no credential to a name it does not know", action: "Open the server by its IP address, then add this name under Settings, Server, Network, such as http://printers.example:8080. It can also go under core.api.allowed_origins in the configuration file. Until then the server refuses every client sent to this name, a browser or not, because a web page could have pointed the name at it." },
   "core.auth/INVALID_DEVICE_NAME": { status: 400, retryable: false, params: ["name"], summary: "The device name is empty or too long", action: "Give the device a name of at most 256 bytes." },
   "core.auth/INVALID_ID": { status: 400, retryable: false, params: ["id"], summary: "The identifier is not a DNS-1123 label", action: "Use lowercase letters, digits and hyphens, at most 63 bytes, starting and ending with an alphanumeric." },
   "core.auth/INVALID_SCOPE": { status: 400, retryable: false, params: ["name"], summary: "The scope is not one this server knows", action: "Name at least one of the scopes read, operate and administer." },
@@ -348,6 +353,7 @@ export const errorCodes: Readonly<Record<ErrorCode, ErrorCodeEntry>> = {
   "core.resource/MODULE_REQUESTS_CHANGED": { status: 409, retryable: false, params: ["name", "source", "found"], summary: "The release asks for more than the operator was shown", action: "Nothing was installed. Read the module index again, or install without approve to read what the release asks for, then approve exactly that. source says what the operator was shown, and found lists each request beyond it." },
   "core.resource/MODULE_REQUIRED_BY": { status: 409, retryable: false, params: ["resource", "requires"], summary: "Other installed modules require this module", action: "requires names each module that requires this one and its range. Remove or switch off those modules first, or update them to releases that work with the change." },
   "core.resource/MODULE_UPDATE_ROLLED_BACK": { status: 409, retryable: false, params: ["name", "version", "declared", "reason"], summary: "The new release did not start, so the release it replaced runs again", action: "Nothing of the update was kept: the files, the declaration and the grants are those of the release named declared, and a database of the module's own is as it was before, because a migration that fails is undone whole. reason says why the new release did not start, such as a migration that failed or a database a newer release migrated. Install a release that fixes it." },
+  "core.resource/RELEASE_SOURCE_UNAVAILABLE": { status: 502, retryable: true, params: [], summary: "The server could not read the releases from GitHub", action: "Try again in a moment. If it keeps failing, check that this server can reach github.com and that core.upgrade.release_repository, when set, names a repository that exists." },
   "core.resource/SAFE_MODE": { status: 409, retryable: false, params: [], summary: "This server runs in safe mode, so it runs no module", action: "Safe mode starts no module, installed or declared in the configuration file, and installs none. A module can still be removed and its settings changed. Restart the server normally to start modules again." },
   "core.resource/STATE_NOT_CONFIGURED": { status: 501, retryable: false, params: [], summary: "This deployment keeps no module state, so there is nowhere to read or write a record", action: "Declare a db instance under resources.db in the server's configuration. Every module namespace is served from that one backend, and a deployment with none serves no module record at all." },
   "core.resource/UPGRADE_CONFLICT": { status: 409, retryable: false, params: [], summary: "The update is not in a state that allows this step", action: "Reload the Updates page to see where the update is now. Another update may be running, or this one may already have finished or rolled back." },

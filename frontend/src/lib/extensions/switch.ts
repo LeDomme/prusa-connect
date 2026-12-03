@@ -23,7 +23,7 @@ export type SwitchState =
       readonly kind: 'locked';
       readonly on: boolean;
       readonly reason:
-        'file' | 'access' | 'unapproved' | 'modules' | 'safeMode';
+        'file' | 'access' | 'admin' | 'unapproved' | 'modules' | 'safeMode';
     }
   | {
       readonly kind: 'locked';
@@ -39,6 +39,8 @@ export const switchOf = (
   mayConfigure: boolean | undefined,
   modulesOn = true,
   safeMode = false,
+  // Whether the person may install, which takes an organization administrator.
+  mayInstall?: boolean,
 ): SwitchState => {
   const { instance } = row;
 
@@ -47,8 +49,12 @@ export const switchOf = (
       return { kind: 'none' };
     }
 
-    return mayConfigure === false
-      ? { kind: 'locked', on: false, reason: 'access' }
+    if (mayConfigure === false) {
+      return { kind: 'locked', on: false, reason: 'access' };
+    }
+
+    return mayInstall === false
+      ? { kind: 'locked', on: false, reason: 'admin' }
       : { kind: 'install' };
   }
 
@@ -71,8 +77,13 @@ export const switchOf = (
   }
 
   if (instance.module !== undefined && instance.module.asked === undefined) {
-    return row.offer === undefined
-      ? { kind: 'locked', on: false, reason: 'unapproved' }
+    if (row.offer === undefined) {
+      return { kind: 'locked', on: false, reason: 'unapproved' };
+    }
+
+    // Approving installs the release again.
+    return mayInstall === false
+      ? { kind: 'locked', on: false, reason: 'admin' }
       : { kind: 'approve', version: row.installedVersion ?? row.version };
   }
 

@@ -72,7 +72,7 @@ describe('the story core', () => {
       await fetch('/api/v1/jobs?phase=running&limit=200')
     ).json()) as { items: { device_id: string; state: string }[] };
     const printer = running.items[0]?.device_id ?? '';
-    expect(running.items).toHaveLength(2);
+    expect(running.items).toHaveLength(3);
     expect(running.items.every(({ state }) => state === 'PRINTING')).toBe(true);
     const single = (await (
       await fetch(`/api/v1/jobs?phase=running&device_id=${printer}`)

@@ -2,6 +2,8 @@ package httpapi
 
 import (
 	"net/http"
+
+	"github.com/prusa3d/prusa-connect/internal/transport/http/httpfault"
 )
 
 // What a cross-origin request may carry and what a client reads back. Both
@@ -77,6 +79,37 @@ func corsMiddleware(origins BrowserOrigins) func(http.Handler) http.Handler {
 			}
 
 			header.Set("Access-Control-Expose-Headers", corsExposeHeaders)
+
+			next.ServeHTTP(w, r)
+		})
+	}
+}
+
+// crossOriginMiddleware refuses a write a browser sent from a page on another
+// origin, unless that origin is on the allow-list.
+//
+// CORS above only decides what such a page may read. A POST with no
+// Content-Type, text/plain or a form body needs no preflight, so without this
+// the browser delivers it and the server acts on it. With no credential at all
+// in open mode, and with the SameSite=Lax cookie from a page on the same host,
+// that is a write as the person whose browser it is.
+//
+// The standard library makes the call: it reads Sec-Fetch-Site, and where a
+// browser sends none, as over plain HTTP on a LAN address, it compares Origin
+// with Host. GET, HEAD and OPTIONS pass, and so does a request with neither
+// header, which is every client that is not a browser: a printer, the CLI, a
+// slicer, a module's own process.
+func crossOriginMiddleware(origins BrowserOrigins) func(http.Handler) http.Handler {
+	protection := http.NewCrossOriginProtection()
+
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if err := protection.Check(r); err != nil &&
+				(origins == nil || !origins.Allows(r.Header.Get("Origin"))) {
+				writeProblem(w, r, httpfault.CrossOriginRefused(r.Method, r.URL.Path))
+
+				return
+			}
 
 			next.ServeHTTP(w, r)
 		})

@@ -3,6 +3,8 @@ import { type DataFault, faultOf } from './fault';
 import {
   contentUrlOf,
   createStorageFolder,
+  DELETE_BATCH,
+  deleteStorageEntries,
   deleteStorageEntry,
   moveStorageEntry,
   type PrintDetails,
@@ -50,6 +52,16 @@ export interface MoveResult {
   readonly from: string;
   readonly fault: DataFault | undefined;
 }
+
+/**
+ * How a delete of several entries ended. Every entry went, or the server
+ * refused some of them, or a reset stopped it before every batch was sent.
+ * The first refusal is the fault.
+ */
+export type RemoveOutcome =
+  | { readonly kind: 'removed' }
+  | { readonly kind: 'refused'; readonly fault: DataFault }
+  | { readonly kind: 'stopped' };
 
 /**
  * What one file turned out to be, once a screen asked about it.
@@ -508,6 +520,43 @@ export class Storage {
     } catch (thrown) {
       if (resets === this.#resets) this.#error = faultOf(thrown);
     }
+  }
+
+  /**
+   * Removes entries inside one storage in batches the endpoint accepts, and
+   * then lists the directory once. The batches go one after another, so a
+   * reset stops the ones not yet sent.
+   *
+   * Every batch is sent even after a refusal, and the first refusal stays in
+   * `error`. The endpoint names no entry it kept, so a caller reads the new
+   * listing to learn what stayed.
+   */
+  async removeAll(
+    storage: string,
+    paths: readonly string[],
+  ): Promise<RemoveOutcome> {
+    const resets = this.#resets;
+    let fault: DataFault | undefined;
+    for (let at = 0; at < paths.length; at += DELETE_BATCH) {
+      if (resets !== this.#resets) return { kind: 'stopped' };
+      try {
+        await deleteStorageEntries(
+          this.#client,
+          storage,
+          paths.slice(at, at + DELETE_BATCH),
+        );
+      } catch (thrown) {
+        fault ??= faultOf(thrown);
+      }
+    }
+
+    if (resets !== this.#resets) return { kind: 'stopped' };
+    this.#error = fault;
+    if (storage === this.#storage) await this.open(storage, this.#directory);
+
+    return fault === undefined
+      ? { kind: 'removed' }
+      : { kind: 'refused', fault };
   }
 
   /** Creates a folder, then lists the directory again. */

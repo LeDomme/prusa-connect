@@ -2,7 +2,7 @@
   "setupWizard.admission.ask.note": "You approve each new printer by its code. This is the safe choice.",
   "setupWizard.admission.ask.title": "Ask me first",
   "setupWizard.admission.lead": "A printer that connects for the first time shows a code on its screen.",
-  "setupWizard.admission.open.note": "A printer joins as soon as it connects. Choose this only on a network you trust.",
+  "setupWizard.admission.open.note": "A printer joins as soon as it connects, and nothing checks which printer it is. Anyone on the network can connect in place of one of your printers. Choose this only on a network you trust.",
   "setupWizard.admission.open.title": "Approve every printer",
   "setupWizard.admission.title": "How does a new printer join?",
   "setupWizard.aside.tagline": "Your printers, on a server of your own",

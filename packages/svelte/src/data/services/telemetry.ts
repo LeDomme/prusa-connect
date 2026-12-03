@@ -6,6 +6,9 @@
 // reading. One printer's page subscribes for that printer alone.
 import type { PrusaConnect, EventType, StreamEvent } from '@prusa/connect';
 
+import type { JobObject } from '../../domain/command';
+import { JOB_OBJECTS_PATH } from '../../domain/state-paths';
+
 /** What the telemetry store needs of the SDK, and no more. */
 export type TelemetryClient = Pick<PrusaConnect, 'events'>;
 
@@ -76,4 +79,54 @@ export const sampleOf = (event: StreamEvent): TelemetrySample | undefined => {
   if (value === undefined) return undefined;
 
   return { deviceId, path, value };
+};
+
+/** The objects a frame at `/job/objects` carries, for one printer. */
+export interface JobObjectsSample {
+  readonly deviceId: string;
+  /** Null when the machine started a print it has said nothing about yet. */
+  readonly objects: readonly JobObject[] | null;
+}
+
+const jobObjectOf = (given: unknown): JobObject | undefined => {
+  if (typeof given !== 'object' || given === null) return undefined;
+  const named = given as { id?: unknown; name?: unknown; cancelled?: unknown };
+  if (
+    typeof named.id !== 'number' ||
+    !Number.isInteger(named.id) ||
+    named.id < 0 ||
+    typeof named.cancelled !== 'boolean'
+  ) {
+    return undefined;
+  }
+
+  return typeof named.name === 'string'
+    ? { id: named.id, name: named.name, cancelled: named.cancelled }
+    : { id: named.id, cancelled: named.cancelled };
+};
+
+/**
+ * Reads a frame at `/job/objects`, the one array the printer page draws. It
+ * answers undefined for a frame at any other path, and leaves out an entry
+ * that is not an object with an id and a cancelled flag.
+ */
+export const jobObjectsSampleOf = (
+  event: StreamEvent,
+): JobObjectsSample | undefined => {
+  const deviceId = deviceIdOf(event);
+  const payload = event.payload;
+  if (deviceId === undefined || typeof payload !== 'object' || payload === null)
+    return undefined;
+
+  const named = payload as { path?: unknown; value?: unknown };
+  if (named.path !== JOB_OBJECTS_PATH) return undefined;
+  if (named.value === null) return { deviceId, objects: null };
+  if (!Array.isArray(named.value)) return undefined;
+
+  return {
+    deviceId,
+    objects: named.value
+      .map(jobObjectOf)
+      .filter((entry) => entry !== undefined),
+  };
 };

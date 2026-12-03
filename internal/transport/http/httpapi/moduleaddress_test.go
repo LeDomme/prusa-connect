@@ -65,10 +65,11 @@ func TestABrowserWithNoCredentialGetsThePageOfTheModulesAddress(t *testing.T) {
 
 		answer := openAddress(addressServer(t, "", &reached), browser, tc.language)
 
-		require.Equal(t, http.StatusUnauthorized, answer.Code)
+		require.Equal(t, http.StatusOK, answer.Code, "a web view replaces a page answered 401 with its own error")
 		require.Equal(t, "text/html; charset=utf-8", answer.Header().Get("Content-Type"))
 		require.Equal(t, moduleAddressCSP, answer.Header().Get("Content-Security-Policy"))
 		require.Equal(t, "nosniff", answer.Header().Get("X-Content-Type-Options"))
+		require.Equal(t, "no-store", answer.Header().Get("Cache-Control"), "a page answered 200 must not be cached")
 
 		body := answer.Body.String()
 		require.Contains(t, body, tc.says)

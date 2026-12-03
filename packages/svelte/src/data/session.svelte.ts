@@ -46,6 +46,16 @@ const isRefusal = (thrown: unknown): boolean =>
   typeof (thrown as { status?: unknown }).status === 'number';
 
 /**
+ * Whether the server refused the name this page was opened by. An open server
+ * answers a name it cannot tell from a DNS rebinding with this, and no sign-in
+ * gets past it, so the page shows the refusal rather than an empty form.
+ */
+const isHostRefused = (thrown: unknown): boolean =>
+  // The same narrowing read as `isRefusal`, of the code this time.
+  thrown instanceof Error &&
+  (thrown as { code?: unknown }).code === 'core.auth/HOST_REFUSED';
+
+/**
  * A shared store, so a class (svelte-5.md). The client comes in through the
  * constructor, which is what lets a test hand it one built on a fake and what
  * lets the host hand it its own.
@@ -204,7 +214,9 @@ export class Session {
   /**
    * Asks the core who this browser is. A refusal is the answer "nobody", not
    * a failure to show: it is the only way a page with an HttpOnly cookie can
-   * learn whether the cookie is still accepted.
+   * learn whether the cookie is still accepted. The one refusal kept is an
+   * open server refusing the name the page was opened by, because its text
+   * says what to do and no sign-in would.
    */
   async read(): Promise<void> {
     this.#busy = true;
@@ -229,6 +241,7 @@ export class Session {
       if (wasSignedIn && this.#ended === 'never' && isRefusal(thrown)) {
         this.#ended = 'refused';
       }
+      if (isHostRefused(thrown)) this.#error = asError(thrown);
       await this.#leave();
     } finally {
       this.#busy = false;

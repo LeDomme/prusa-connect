@@ -33,8 +33,9 @@ func ValidSubject(subject string) error {
 	return nil
 }
 
-// ErrExpiryTooFar reports an api credential asked for with an expiry past
-// APIMaxLifetime. It is a sentinel because a caller can act on it.
+// ErrExpiryTooFar reports an api credential asked for with an expiry more
+// than APIExpirySkew past APIMaxLifetime. It is a sentinel because a caller
+// can act on it.
 var ErrExpiryTooFar = errors.New("auth: the requested expiry is past the upper limit")
 
 // The lifetimes of each credential kind. A broker client depends on the mqtt
@@ -57,8 +58,8 @@ const (
 	APIMaxLifetime = APIMaxLifetimeDays * 24 * time.Hour
 	// APIExpirySkew is how far past APIMaxLifetime a requested expiry may
 	// reach and still be taken, lowered to APIMaxLifetime. A browser computes
-	// the expiry from its own clock, and one even slightly ahead of this
-	// server's pushed a 365-day request past the limit. Five minutes is the
+	// the expiry from its own clock, so a 365-day request from one slightly
+	// ahead of this server's lands a little past the limit. Five minutes is the
 	// usual clock-skew allowance, as in Kerberos. Lowering the expiry keeps
 	// the 365-day cap.
 	APIExpirySkew = 5 * time.Minute

@@ -522,8 +522,8 @@ func registerInstallModule(api huma.API, cfg Config) {
 			"MODULE_UPDATE_ROLLED_BACK with the cause in reason. A migration that fails is undone whole, " +
 			"so the database is as it was. `schema_version` and `migrations` say what a start that " +
 			"succeeded did to the module's own database.\n\n" +
-			"It takes configure_resource on the resource kind the manifest declares, which is the " +
-			"permission to administer that part of this server's configuration.",
+			"It takes the admin role on this server's organization, because a module is code this " +
+			"server runs as itself, and configure_resource on the resource kind the manifest declares.",
 		Tags:          []string{"resources"},
 		DefaultStatus: http.StatusCreated,
 		Errors:        moduleInstallErrors,
@@ -532,6 +532,12 @@ func registerInstallModule(api huma.API, cfg Config) {
 		Metadata: streams(),
 	}, func(ctx context.Context, in *installModuleInput) (*installModuleOutput, error) {
 		if err := requireModuleAdmin(ctx, cfg); err != nil {
+			return nil, err
+		}
+
+		// A module runs unsandboxed as this server, so whoever installs one
+		// holds everything the server holds.
+		if err := requireOrgAdmin(ctx, cfg, "the modules this server installs"); err != nil {
 			return nil, err
 		}
 
@@ -651,12 +657,11 @@ func registerModuleIndex(api huma.API, cfg Config) {
 // requireModuleAdmin refuses a caller who may configure no resource kind that a
 // module can be declared under, and a build that wires no installer.
 //
-// It is the first of two checks, and it runs before anything is fetched or
-// unpacked. The kind a release is declared under is in the manifest, which
-// can only be read once the bytes are here, so the installer asks the graph
-// again about that one kind before it writes anything. Both checks are
-// configure_resource. This one limits who can make this server fetch, and the
-// installer's decides what they may declare.
+// It runs before anything is fetched or unpacked. Every module route takes it.
+// Install and its plan also take the admin role on the organization, because a
+// module runs as this server. The kind a release is declared under is in the
+// manifest, which can only be read once the bytes are here, so the installer
+// asks the graph about that one kind again before it writes anything.
 func requireModuleAdmin(ctx context.Context, cfg Config) error {
 	if cfg.ModuleInstall == nil {
 		return httpfault.InstallNotConfigured()

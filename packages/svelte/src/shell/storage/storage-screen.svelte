@@ -5,9 +5,10 @@
   import FolderInputIcon from '@lucide/svelte/icons/folder-input';
   import FolderPlusIcon from '@lucide/svelte/icons/folder-plus';
   import HardDriveIcon from '@lucide/svelte/icons/hard-drive';
+  import Trash2Icon from '@lucide/svelte/icons/trash-2';
 
   import { compareFiles } from '../../primitives/table/ordering';
-  import { describeFault, t } from '../../i18n';
+  import { describeFault, formatList, t } from '../../i18n';
   import {
     BulkBar,
     Button,
@@ -83,11 +84,15 @@
     transitions,
     locked,
     printerStorages,
+    transfers,
     onPrint,
     onPrinted,
   }: StorageScreenProps = $props();
 
-  let pending = $state<StorageRow | undefined>(undefined);
+  /** The rows a confirmed Delete would remove. Empty closes the dialog. */
+  let pending = $state<readonly StorageRow[]>([]);
+  // True when the selection bar asked, which always takes the bulk path.
+  let pendingBulk = $state(false);
   let printing = $state<StorageRow | undefined>(undefined);
   let query = $state('');
   let moving = $state(false);
@@ -225,9 +230,13 @@
   };
 
   // A selection and a search belong to one folder, so walking to another
-  // drops both, and the new folder opens on its first page.
+  // drops both, and the new folder opens on its first page. The Delete and
+  // Move dialogs close too: each acts on the storage on screen when it is
+  // confirmed, which would no longer be the one its rows came from.
   const forget = (): void => {
     search('');
+    pending = [];
+    moving = false;
   };
 
   const walk = (place: StoragePlace): void => {
@@ -262,6 +271,7 @@
 
   const browsable = $derived(chosen?.browse === true);
   const movable = $derived(chosen?.move === true);
+  const deletable = $derived(writable && pickedRows.length > 0);
 
   // No request hands back several files at once, so each file is fetched by a
   // link of its own. They all go out on the one press, which is the gesture a
@@ -389,12 +399,90 @@
     if (entry !== undefined) void changeShare(entry, true);
   };
 
-  const remove = (): void => {
-    const entry = pending;
-    pending = undefined;
-    if (entry === undefined) return;
+  // A range or "Select all" sweeps folders in with the files, and a folder
+  // goes with everything inside it, so the title counts the two apart.
+  const bulkTitle = (files: number, folders: number): string => {
+    if (folders === 0) {
+      return t('storage.delete.titleFiles', { count: files });
+    }
+    if (files === 0) {
+      return t('storage.delete.titleFolders', { count: folders });
+    }
 
-    void storage.remove(storage.storage, entry.path);
+    return t('storage.delete.titleBoth', { files, folders });
+  };
+
+  const pendingFolders = $derived(pending.filter((row) => row.folder).length);
+
+  const deleteTitle = $derived(
+    pending.length === 1
+      ? t('storage.delete.title', { name: pending[0]?.name ?? '' })
+      : bulkTitle(pending.length - pendingFolders, pendingFolders),
+  );
+
+  // Ticked folders take the folder note, since a folder goes with everything
+  // inside it.
+  const deleteNote = $derived(
+    pendingFolders > 0
+      ? t('storage.delete.folderNote', { count: pendingFolders })
+      : t('storage.delete.fileNote', { count: pending.length }),
+  );
+
+  // A refusal that removes nothing after "Select all" would otherwise put
+  // every name in the folder into one toast.
+  const NAMED = 5;
+
+  // The endpoint names no entry it kept, so the rows that stayed are read from
+  // the listing the store takes after the delete. No row is named when that
+  // listing is of another folder, or when a later listing of this folder
+  // replaced it and is still on its way: the rows on screen may then be the
+  // ones from before the delete.
+  const remove = async (): Promise<void> => {
+    const rows = pending;
+    const bulk = pendingBulk;
+    pending = [];
+    const [first] = rows;
+    if (first === undefined) return;
+    if (!bulk) {
+      void storage.remove(storage.storage, first.path);
+      return;
+    }
+
+    const target = storage.storage;
+    const folder = storage.directory;
+    selection.clear();
+    const outcome = await storage.removeAll(
+      target,
+      rows.map((row) => row.path),
+    );
+    if (outcome.kind === 'stopped') return;
+    if (outcome.kind === 'removed') {
+      toast.success(t('storage.delete.done', { count: rows.length }));
+      return;
+    }
+
+    const here =
+      !storage.filesLoading &&
+      storage.storage === target &&
+      storage.directory === folder;
+    const listed = new Set(storage.entries.map((entry) => entry.path));
+    const stayed = here ? rows.filter((row) => listed.has(row.path)) : [];
+    const said =
+      stayed.length > 0
+        ? t('storage.delete.failed', {
+            count: stayed.length,
+            names: formatList(
+              stayed.length > NAMED
+                ? [
+                    ...stayed.slice(0, NAMED).map((row) => row.name),
+                    t('storage.delete.more', { count: stayed.length - NAMED }),
+                  ]
+                : stayed.map((row) => row.name),
+              'conjunction',
+            ),
+          })
+        : t('storage.delete.incomplete');
+    toast.error(said, { description: describeFault(outcome.fault).title });
   };
 
   /** True where a row may be sent to a printer: a file, and a print call to make. */
@@ -599,7 +687,8 @@
             }}
             onRename={startRename}
             onDelete={(entry: StorageRow) => {
-              pending = entry;
+              pending = [entry];
+              pendingBulk = false;
             }}
             onClearSearch={() => {
               search('');
@@ -623,22 +712,21 @@
     {transitions}
     {locked}
     {noStorage}
+    {transfers}
     {onPrint}
     {onPrinted}
   />
 {/if}
 
 <ConfirmDialog
-  open={pending !== undefined}
+  open={pending.length > 0}
   onOpenChange={(next) => {
-    if (!next) pending = undefined;
+    if (!next) pending = [];
   }}
-  title={t('storage.delete.title', { name: pending?.name ?? '' })}
-  description={pending?.folder === true
-    ? t('storage.delete.folderNote')
-    : t('storage.delete.fileNote')}
+  title={deleteTitle}
+  description={deleteNote}
   confirmLabel={t('storage.action.delete')}
-  onConfirm={remove}
+  onConfirm={() => void remove()}
 />
 
 <ConfirmDialog
@@ -702,6 +790,20 @@
     <Button variant="secondary" size="sm" class="shrink-0" onclick={startMove}>
       <FolderInputIcon aria-hidden="true" />
       {t('storage.action.moveTo')}
+    </Button>
+  {/if}
+  {#if deletable}
+    <Button
+      variant="destructive"
+      size="sm"
+      class="shrink-0"
+      onclick={() => {
+        pending = [...pickedRows];
+        pendingBulk = true;
+      }}
+    >
+      <Trash2Icon aria-hidden="true" />
+      {t('storage.action.delete')}
     </Button>
   {/if}
 {/snippet}

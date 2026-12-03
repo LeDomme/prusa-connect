@@ -92,11 +92,14 @@ For a screen on a wall:
 2. Sign the screen in once with that account.
 3. Open the wall screen address.
 
-The wall view keeps the screen on, and hides the pointer and its two buttons
-after a few seconds. A change saved on another device shows on the wall as
-soon as it is saved. Press Escape to leave the wall view. A card of many
-printers that has more printers than fit shows how many more there are under
-the list, because nobody scrolls a wall.
+The wall view keeps the screen on, and hides the pointer and its buttons
+after a few seconds. Where the browser allows it, the **Full screen** button
+puts the wall over the whole screen, and full screen ends when the wall view
+closes. A change saved on another device shows on the wall as soon as it is
+saved. Press Escape to leave the wall view. In full screen the first Escape
+may only leave full screen, and a second Escape leaves the wall view. A card
+of many printers that has more printers than fit shows how many more there
+are under the list, because nobody scrolls a wall.
 
 ## Cards from modules
 

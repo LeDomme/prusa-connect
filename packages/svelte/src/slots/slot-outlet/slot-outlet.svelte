@@ -35,6 +35,7 @@
     'file-tab': 'tab',
     'camera-section': 'bare',
     'camera-view': 'bare',
+    'camera-overlay': 'bare',
     // No frame and no heading of the host's: the component is the whole
     // box, so a module that draws nothing leaves nothing on the screen
     // (ADR-20261112-62y).

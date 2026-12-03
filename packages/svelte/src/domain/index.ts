@@ -12,6 +12,8 @@ export {
   type CommandProjection,
   type CommandRefusal,
   type Device,
+  type JobObject,
+  type PrintObject,
   projectCommand,
   type StateTransition,
 } from './command';
@@ -102,6 +104,7 @@ export {
   dialogOf,
   FLOW_PATH,
   JOB_DISPLAY_PATH,
+  JOB_OBJECTS_PATH,
   JOB_PATH_PATH,
   JOB_PROGRESS_PATH,
   JOB_STATE_PATH,

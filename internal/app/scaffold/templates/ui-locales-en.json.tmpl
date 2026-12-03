@@ -55,6 +55,9 @@
 {{- else if eq .Slot "camera-view"}},
 
   "{{$.Name}}.cameraView.body": "{{.Title}} is drawing the live view of {camera}."
+{{- else if eq .Slot "camera-overlay"}},
+
+  "{{$.Name}}.cameraOverlay.body": "{{.Title}} is drawing over the camera {camera}."
 {{- else if eq .Slot "device-file-action"}},
 
   "{{$.Name}}.deviceFileAction.absent": "This is not a file on a printer in the fleet this page read."

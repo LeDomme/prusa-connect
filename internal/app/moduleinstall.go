@@ -44,10 +44,12 @@ const moduleIndexName = "index.json"
 // claiming otherwise is refused rather than held in memory.
 const maxIndexBytes = 4 << 20
 
-// moduleGraph is the authorization graph as the installer asks it. It is the
-// one question this type asks: may this caller configure that resource kind.
+// moduleGraph is the authorization graph as the installer asks it: may this
+// caller configure that resource kind, and does this caller administer the
+// organization, which reading the grants written on it answers.
 type moduleGraph interface {
 	Can(ctx context.Context, who authz.Subject, action authz.Action, object authz.Object) (bool, error)
+	Grants(ctx context.Context, who authz.Subject, object authz.Object) ([]authz.Tuple, error)
 }
 
 // runningModules is the supervision plane as the installer asks it: stop one
@@ -99,10 +101,8 @@ type moduleInstaller struct {
 	// module's grants into. Nil is a caller with no graph in this process,
 	// which is a test, and the install then writes no grant.
 	//
-	// An install writes as the caller. The caller may hold configure_resource
-	// on one resource kind and nothing on the organization, and a grant written
-	// for them as the configuration's principal would hand their module more
-	// than they hold themselves.
+	// An install writes as the caller, who holds the admin role on the
+	// organization, so the graph still refuses a grant beyond what they hold.
 	writer grantWriter
 	// market is the marketplace the index reads and an install with no
 	// address resolves against. Nil is a deployment that reads none.
@@ -182,8 +182,10 @@ func newModuleInstaller(
 }
 
 // Install is httpapi.ModuleInstaller. It runs exactly what `module add` runs,
-// with one check added: the graph decides whether this caller may declare an
-// instance of the kind the manifest names, before anything is written.
+// with two checks added. The caller holds the admin role on the organization,
+// because a module runs as this server. The graph also decides whether they may
+// declare an instance of the kind the manifest names, before anything is
+// written.
 //
 // The grants an approved install writes are the ones the command writes, through
 // the same plan and the same writes. Without them a module switched on here
@@ -197,6 +199,10 @@ func (m *moduleInstaller) Install(
 
 	who, err := authz.ParseSubject(principal)
 	if err != nil {
+		return httpapi.ModuleInstallation{}, err
+	}
+
+	if err = m.mayInstall(ctx, who); err != nil {
 		return httpapi.ModuleInstallation{}, err
 	}
 
@@ -629,9 +635,39 @@ func (m *moduleInstaller) Index(ctx context.Context, _ string) (httpapi.ModuleIn
 	return httpapi.ModuleIndex{Items: listed, Marketplace: market}, nil
 }
 
+// mayInstall refuses a caller who holds no admin role on this server's
+// organization. A module runs as this server, so installing one is the
+// organization administrator's act. With no graph to ask, nobody may.
+func (m *moduleInstaller) mayInstall(ctx context.Context, who authz.Subject) error {
+	if m.graph == nil {
+		return httpfault.Unexpected("ask the authorization graph who may install a module")
+	}
+
+	org, err := authz.NewObject(authz.TypeOrg, bootstrapOrg)
+	if err != nil {
+		return httpfault.Unexpected("name this server's organization")
+	}
+
+	if _, err = m.graph.Grants(ctx, who, org); err == nil {
+		return nil
+	}
+
+	if raised, ok := errors.AsType[*fault.Fault](err); ok && raised.Code() == authz.CodeAccessDenied() {
+		return fault.New(authz.CodeAccessDenied(),
+			"this caller holds no admin role on the organization, so it may not install a module").With(
+			fault.StringParam("object", org.String()))
+	}
+
+	return httpfault.Unexpected("ask the authorization graph who may install a module")
+}
+
 // mayConfigure asks the graph whether this caller administers one resource
 // kind's configuration, which is what declaring an instance of it is.
 func (m *moduleInstaller) mayConfigure(ctx context.Context, who authz.Subject, kind ref.Kind) error {
+	if m.graph == nil {
+		return httpfault.Unexpected("ask the authorization graph who may declare a " + kind.String())
+	}
+
 	object, err := authz.NewObject(authz.TypeResourceKind, kind.String())
 	if err != nil {
 		return httpfault.Unexpected("name the " + kind.String() + " resource kind")

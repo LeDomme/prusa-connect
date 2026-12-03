@@ -739,7 +739,20 @@ body {
    hands it the input (frontend-css.md). ── */
 
 /* ── Block 3: Tailwind registration. `inline` resolves each token at the use site, so utilities follow the .dark rebinding without a dark: counterpart; missing here emits no utility and no error. ── */
+/* A camera's recording dot and the nudge of its pan and tilt arrows. Only a
+   module's own styles read these, and this build never scans them, so
+   `static` keeps them on :root where a plain @theme would drop them. */
+@theme static {
+  --duration-camera-record: 1800ms;
+  --duration-camera-arrow: 120ms;
+  --ease-camera-arrow: cubic-bezier(0.23, 1, 0.32, 1);
+  --spacing-camera-arrow-offset: 2px;
+  --spacing-camera-arrow-press: 2px;
+}
+
 @theme inline {
+  --blur-camera-glass: 16px;
+  --shadow-camera-glass: 0 2px 12px oklch(0% 0 0 / 0.18);
   --shadow-settings-pane: 0 1px 2px oklch(0% 0 0 / 0.015);
   /* Tailwind's built-in scales ship regardless of what a project declares; reset then redeclare, since Tailwind keeps a name written again after its namespace's `initial`. */
   --color-*: initial;
@@ -913,9 +926,12 @@ body {
 
   /* The camera wall's own floor, 22rem. A farm being watched wants tiles on
      screen rather than detail in each. */
+  --container-camera-frame: 22rem;
+  /* The camera settings panel over the picture, and the dock it pushes aside. */
+  --container-camera-settings: 24rem;
   --grid-template-columns-frames: repeat(
     auto-fill,
-    minmax(min(22rem, 100%), 1fr)
+    minmax(min(var(--container-camera-frame), 100%), 1fr)
   );
 
   /* Tailwind's stock z-index scale stops at 50, which is what every popover,
@@ -995,6 +1011,11 @@ body {
   --spacing-dashboard-panel-padding: 1.25rem;
   --spacing-dashboard-padding-block: 1rem;
   --spacing-dashboard-heading-gap: 0.75rem;
+  --spacing-camera-settings-panel: 28rem;
+  --spacing-camera-mobile-row: calc(
+    var(--spacing-touch-target) + var(--spacing) * 2
+  );
+  --spacing-camera-mobile-controls: calc(var(--spacing-camera-mobile-row) * 3);
   --spacing-panel-padding: 2.5rem;
   --spacing-panel-padding-mobile: 1.875rem;
   --spacing-section-inline: 1.25rem;
@@ -1292,4 +1313,17 @@ body {
   --tracking-facet-heading: 0.06em;
   /* Sets a checkbox in a table cell level with the text beside it. */
   --spacing-checkbox-baseline: 2px;
+}
+
+/* Viewfinder surfaces share one treatment across host and module controls.
+   It is a plain rule outside Tailwind's layers on purpose: an unlayered rule
+   outranks every utility, so the glass replaces the surface a Button variant
+   or PopoverContent paints, which no tailwind-merge resolves (variants.ts). */
+.camera-glass {
+  background-color: color-mix(in oklch, var(--background) 70%, transparent);
+  color: var(--foreground);
+  border: 1px solid color-mix(in oklch, var(--foreground) 18%, transparent);
+  border-radius: var(--corner-md);
+  box-shadow: var(--shadow-camera-glass);
+  backdrop-filter: blur(var(--blur-camera-glass));
 }

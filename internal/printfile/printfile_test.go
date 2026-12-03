@@ -525,3 +525,19 @@ func scalarsOf(d Details) scalarDetails {
 		HighFlow:         d.HighFlow,
 	}
 }
+
+// objects_info from a printer reaches LabelledObjects without the bound a
+// stored file's value is read to, so it bounds the value itself.
+func TestLabelledObjectsDropsAValueTooLongToRead(t *testing.T) {
+	t.Parallel()
+
+	const cube = `{"objects":[{"name":"Cube","polygon":[[10,10],[20,10],[20,20]]}]}`
+	if got := LabelledObjects(cube); len(got) != 1 {
+		t.Fatalf("read %d objects, want 1", len(got))
+	}
+
+	padded := cube[:len(cube)-1] + `,"pad":"` + strings.Repeat("x", maxObjectsInfoBytes) + `"}`
+	if got := LabelledObjects(padded); got != nil {
+		t.Errorf("read %d objects from a value longer than %d bytes, want none", len(got), maxObjectsInfoBytes)
+	}
+}

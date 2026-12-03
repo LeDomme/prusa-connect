@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"math"
+	"slices"
 	"strings"
 	"time"
 
@@ -347,7 +348,11 @@ func (p *Printer) dispatch(ctx context.Context, conn *websocket.Conn, id uint32,
 		return p.announceTools(conn)
 	}
 
-	return p.announceJob(conn, command.Command)
+	if err := p.announceJob(conn, command.Command); err != nil {
+		return err
+	}
+
+	return p.announceCancelable(conn, command.Command)
 }
 
 // announceTools volunteers an INFO after a tool setter, with no command id,
@@ -425,6 +430,10 @@ func (p *Printer) runStateVerb(id uint32, command jsonCommand) (reason string, r
 		if !p.setIdleState(stateIdle) {
 			return ReasonInvalidState, true
 		}
+	case "CANCEL_OBJECT", "UNCANCEL_OBJECT":
+		if !p.setCanceled(command.Kwargs, command.Command == "CANCEL_OBJECT") {
+			return ReasonInvalidState, true
+		}
 	case "DIALOG_ACTION":
 		if answerReason, answered := p.answerDialog(command.Kwargs); !answered {
 			return answerReason, true
@@ -441,7 +450,22 @@ func (p *Printer) reject(conn *websocket.Conn, id uint32, reason string) error {
 	return p.send(conn, event{Event: eventRejected, CommandID: &id, State: p.State(), Reason: reason})
 }
 
+// send writes one event. It puts the job number on the envelope of every event
+// but ACCEPTED and REJECTED while the machine holds a print, as the firmware
+// does, and notes the state a STATE_CHANGED told the host.
 func (p *Printer) send(conn *websocket.Conn, message event) error {
+	p.mu.Lock()
+	if message.JobID == nil && message.Event != eventAccepted && message.Event != eventRejected &&
+		p.job.path != "" && slices.Contains(machineHoldsAPrint, p.state) {
+		id := p.job.id
+		message.JobID = &id
+	}
+
+	if message.Event == eventStateChanged {
+		p.announced = message.State
+	}
+	p.mu.Unlock()
+
 	payload, err := json.Marshal(message)
 	if err != nil {
 		return fmt.Errorf("encode %s: %w", message.Event, err)

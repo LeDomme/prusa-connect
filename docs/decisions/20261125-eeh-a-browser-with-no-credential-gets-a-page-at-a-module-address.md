@@ -24,8 +24,9 @@ anybody may call.
 ## rules
 
 1. A browser that opens a module's address with no credential gets a page
-   from the core instead of the 401 problem document. Every other client gets
-   the problem document as before.
+   from the core instead of the 401 problem document, answered 200. A web
+   view takes a 401 for a failed load and replaces the page with its own
+   error. Every other client gets the problem document as before.
 2. The page shows only the module's title and summary from its manifest. No
    module code runs, so the operator approves nothing.
 3. The page links nowhere. An app may put its own credential into every page

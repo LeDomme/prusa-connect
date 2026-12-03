@@ -159,6 +159,57 @@ cookie, or any other kind of credential, is refused with
 and opens thirty from one address in ten minutes before it gets
 `core.auth/PAGE_SESSION_LIMITED`.
 
+### The language and the theme of the page {#page-look}
+
+An app that shows a page in a web view tells the page which language and
+which theme to use. The app and the page talk through two objects on the
+page's `window`. PrusaSlicer uses the same calls under the name
+`window._prusaSlicer`
+([ADR-20261125-x5c](../../../decisions/20261125-x5c-an-app-that-shows-the-page-drives-it-as-prusaslicer-does.md)).
+
+Before the page's scripts run, the app puts this on the page:
+
+```js
+window._prusaApp = {
+  postMessage: (text) => {
+    const message = JSON.parse(text);
+    // Hand `message` to the app's own code.
+  },
+};
+```
+
+The page hands `postMessage` each message as JSON text, such as
+`{"action":"REQUEST_CONFIG"}`, because the channel of a phone web view
+carries only text. An app can put that channel on the page as
+`window._prusaApp` as it is. PrusaSlicer gets the same messages as objects.
+
+The page then installs `window._prusaConnect_v2` and sends the message
+`REQUEST_CONFIG`. The app answers in two steps: it opens a page
+session and puts the cookie into the web view, and it calls `init`:
+
+```js
+window._prusaConnect_v2.init({ language: 'cs_CZ', colorMode: 'DARK' });
+```
+
+| what | values |
+|---|---|
+| `language` | a tag such as `cs` or `cs_CZ`. The page uses English for a language the web app has no texts for |
+| `colorMode` | `LIGHT` or `DARK` |
+
+Call `init` again to change either one while the page is open. Call
+`window._prusaConnect_v2.logout()` to end the page session.
+
+The page sends the app these messages:
+
+| `action` | when | what the app does |
+|---|---|---|
+| `REQUEST_CONFIG` | when the page starts, 45 minutes after the server last accepted its page session, and after a `401` | opens a new page session, sets the cookie and calls `init` |
+| `REQUEST_OPEN_IN_BROWSER` | the person followed a link that opens a new window. `url` is its address | opens the address in the system browser |
+| `LOGOUT` | the person signed out on the page, and the page ended its page session | opens no new page session until the person signs in again in the app. PrusaSlicer does not get this message |
+
+While nobody is signed in, the page shows no sign-in form. It waits for the
+app to set the cookie and call `init`.
+
 ### The limits {#limits}
 
 | limit | value |

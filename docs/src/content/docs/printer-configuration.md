@@ -111,6 +111,34 @@ the admission answer: `open` is `none`, and `ask` is `token`.
 | `fingerprint` | its fingerprint belongs to an approved registration |
 | `both` | both of the above hold |
 
+### What a person who knows a fingerprint can do
+
+A printer's fingerprint is not a secret. The device list shows it as `unit_uid`
+to every person who may read a device.
+
+| `mode` | a caller that knows a printer's fingerprint |
+|---|---|
+| `none`, `fingerprint` | connects as that printer, and the server then talks to the caller |
+| `token`, `both` | does not connect as it, because it has no token |
+
+Use `none` and `fingerprint` only on a network where you trust every person and
+every program. The server writes a warning to its log at start in these two
+modes.
+
+### A printer that asks to join again
+
+In mode `token` and `both`, a printer that already has a token and asks to
+join again gets a new code. The request waits in the list of new printers, and
+the printer keeps working with its old token until you decide.
+
+The request names the printer it is for, with a warning, on the **Add a printer**
+page. `GET /api/v1/registrations` gives that printer's id as `replaces`.
+
+- Approve the code when you started the request yourself, for example after a
+  factory reset. Check that the code in the list is the code on the printer's
+  screen. The old token stops working.
+- Reject a code you do not recognise. Nothing changes for the printer.
+
 ## What removing a printer does
 
 **Remove this printer** on the printer's page takes the printer off the server

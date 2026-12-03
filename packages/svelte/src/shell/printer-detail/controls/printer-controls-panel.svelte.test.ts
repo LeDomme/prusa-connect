@@ -149,7 +149,7 @@ describe('PrinterControlsPanel', () => {
 
     expect(onCommand).toHaveBeenCalledWith('core.command.move_z', {
       feedrate: '600',
-      distance: '1',
+      distance: '10',
     });
   });
 
@@ -166,8 +166,8 @@ describe('PrinterControlsPanel', () => {
     await page.getByRole('button', { name: 'Move the bed down' }).click();
 
     expect(onCommand.mock.calls).toEqual([
-      ['core.command.move_z', { feedrate: '600', distance: '-1' }],
-      ['core.command.move_z', { feedrate: '600', distance: '1' }],
+      ['core.command.move_z', { feedrate: '600', distance: '-10' }],
+      ['core.command.move_z', { feedrate: '600', distance: '10' }],
     ]);
   });
 
@@ -779,6 +779,54 @@ describe('PrinterControlsPanel', () => {
     );
   });
 
+  // A CORE One holds its chamber at 55 °C at most. A higher figure is refused
+  // in the editor, so nothing reaches the printer that it would lower.
+  it('refuses a chamber target above what a CORE One holds', async () => {
+    const onCommand = vi.fn();
+    const chamber: TelemetrySource = {
+      value: (path) =>
+        ({
+          ...READINGS,
+          '/temperature/chamber': 38.4,
+          '/temperature/chamber_target': 0,
+        })[path],
+      points: () => [],
+    };
+    await render(PrinterControlsPanel, {
+      props: props({
+        telemetry: chamber,
+        device: {
+          ...printer('IDLE', [
+            ...EVERY_VERB,
+            'core.command.set_chamber_target_temp',
+            'core.command.set_chamber_target_temp#chamber.target_temp',
+          ]),
+          model: 'COREONE',
+        },
+        commands: { onCommand },
+      }),
+    });
+
+    await page
+      .getByRole('button', { name: 'Set chamber target, currently 0°C' })
+      .click();
+    const surface = await openSurface();
+    const target = surface.getByRole('spinbutton', { name: 'Target (°C)' });
+    const set = surface.getByRole('button', { name: 'Set', exact: true });
+
+    await target.fill('56');
+    await expect.element(surface.getByText('At most 55°C')).toBeVisible();
+    await expect.element(set).toBeDisabled();
+    expect(onCommand).not.toHaveBeenCalled();
+
+    await target.fill('55');
+    await set.click();
+    expect(onCommand).toHaveBeenCalledWith(
+      'core.command.set_chamber_target_temp',
+      { 'chamber.target_temp': '55' },
+    );
+  });
+
   it('draws no chamber row on a printer without one', async () => {
     await render(PrinterControlsPanel, { props: props() });
 
@@ -967,6 +1015,17 @@ describe('PrinterControlsPanel', () => {
       return reported;
     };
 
+    const stepOf = (name: string) =>
+      page.getByRole('radio', { name, exact: true }).click();
+
+    it('steps 10 mm unless another step is chosen', async () => {
+      await renderPlate({ x: 100, y: 75, z: 25 }, vi.fn());
+
+      await expect
+        .element(page.getByRole('radio', { name: '10 mm', exact: true }))
+        .toHaveAttribute('aria-checked', 'true');
+    });
+
     const TIMEOUT_TEXT =
       'No reading of the requested position yet. Check the printer before you try again.';
 
@@ -975,6 +1034,7 @@ describe('PrinterControlsPanel', () => {
         Promise.resolve({ kind: 'accepted' as const }),
       );
       await renderPlate({ x: 100, y: 75, z: 25 }, onCommand);
+      await stepOf('1 mm');
 
       vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
       try {
@@ -1039,6 +1099,7 @@ describe('PrinterControlsPanel', () => {
         Promise.resolve({ kind: 'accepted' as const }),
       );
       const reported = await renderPlate({ x: 100, y: 75, z: 25 }, onCommand);
+      await stepOf('1 mm');
 
       await page.getByRole('button', { name: 'X+' }).click();
       await expect
@@ -1118,8 +1179,8 @@ describe('PrinterControlsPanel', () => {
       }
     });
 
-    it('says why X and Y are off when the reported position lies outside the plate', async () => {
-      await renderPlate({ x: -2, y: 75, z: 25 }, vi.fn());
+    it('says why X and Y are off when the printer reports no usable X', async () => {
+      await renderPlate({ x: Number.NaN, y: 75, z: 25 }, vi.fn());
 
       await expect
         .element(page.getByRole('button', { name: 'X+' }))
@@ -1132,6 +1193,307 @@ describe('PrinterControlsPanel', () => {
           page.getByText('The printer has no usable position for this move.'),
         )
         .toBeVisible();
+    });
+
+    // A CORE One L homes to Y −7, just in front of the plate.
+    it('steps X and Y from a homed position just past the plate, back toward it', async () => {
+      const onCommand = vi.fn(() =>
+        Promise.resolve({ kind: 'accepted' as const }),
+      );
+      await renderPlate({ x: 220, y: -7, z: 2 }, onCommand);
+      await stepOf('1 mm');
+
+      for (const name of ['X+', 'X−', 'Y+', 'Y−']) {
+        await expect
+          .element(page.getByRole('button', { name, exact: true }))
+          .toBeEnabled();
+      }
+      await expect
+        .element(
+          page.getByText('The printer has no usable position for this move.'),
+        )
+        .not.toBeInTheDocument();
+
+      await page.getByRole('button', { name: 'Y−', exact: true }).click();
+      expect(onCommand).not.toHaveBeenCalled();
+      await expect
+        .element(
+          page.getByText('The requested move is outside the build area.'),
+        )
+        .toBeVisible();
+
+      // The step goes its 1 mm, not the 7 mm to the plate's edge.
+      await page.getByRole('button', { name: 'Y+', exact: true }).click();
+      expect(onCommand).toHaveBeenCalledWith('core.command.move', {
+        feedrate: '3000',
+        y: '1',
+      });
+    });
+
+    it('steps X from past the far edge of the plate only back toward it', async () => {
+      const onCommand = vi.fn(() =>
+        Promise.resolve({ kind: 'accepted' as const }),
+      );
+      await renderPlate({ x: 252, y: 75, z: 25 }, onCommand);
+      await stepOf('1 mm');
+
+      await page.getByRole('button', { name: 'X+', exact: true }).click();
+      expect(onCommand).not.toHaveBeenCalled();
+      await expect
+        .element(
+          page.getByText('The requested move is outside the build area.'),
+        )
+        .toBeVisible();
+
+      await page.getByRole('button', { name: 'X−', exact: true }).click();
+      expect(onCommand).toHaveBeenCalledWith('core.command.move', {
+        feedrate: '3000',
+        x: '-1',
+      });
+    });
+
+    // An MK4 travels to Z 221, 1 mm above its 220 mm build volume.
+    it('moves Z from above the build volume only back down', async () => {
+      const onCommand = vi.fn(() =>
+        Promise.resolve({ kind: 'accepted' as const }),
+      );
+      await renderPlate({ x: 100, y: 75, z: 221 }, onCommand);
+      await stepOf('1 mm');
+
+      // The slider shows 221 at its top; keeping it there moves nothing.
+      page
+        .getByRole('slider', { name: 'Z position in millimeters' })
+        .element()
+        .focus();
+      await userEvent.keyboard('{End}');
+      expect(onCommand).not.toHaveBeenCalled();
+
+      await page.getByRole('button', { name: 'Z+', exact: true }).click();
+      expect(onCommand).not.toHaveBeenCalled();
+      await expect
+        .element(
+          page.getByText('The requested move is outside the build area.'),
+        )
+        .toBeVisible();
+
+      await page.getByRole('button', { name: 'Z−', exact: true }).click();
+      expect(onCommand).toHaveBeenCalledWith('core.command.move_z', {
+        feedrate: '600',
+        distance: '-1',
+      });
+    });
+
+    // An MK4 reports Z off the slider's 0.1 mm steps after Home.
+    it('leaves the controls free when Z lies between two slider steps', async () => {
+      const onCommand = vi.fn(() =>
+        Promise.resolve({ kind: 'accepted' as const }),
+      );
+      await renderPlate({ x: 100, y: 75, z: 2.03 }, onCommand);
+
+      await page.getByRole('radio', { name: '10 mm', exact: true }).click();
+      await page.getByRole('button', { name: 'Z+', exact: true }).click();
+      expect(onCommand).toHaveBeenCalledWith('core.command.move_z', {
+        feedrate: '600',
+        distance: '10',
+      });
+    });
+
+    it('moves Z from below zero only back up', async () => {
+      const onCommand = vi.fn(() =>
+        Promise.resolve({ kind: 'accepted' as const }),
+      );
+      await renderPlate({ x: 100, y: 75, z: -0.3 }, onCommand);
+      await stepOf('1 mm');
+
+      await page.getByRole('button', { name: 'Z−', exact: true }).click();
+      expect(onCommand).not.toHaveBeenCalled();
+
+      await page.getByRole('button', { name: 'Z+', exact: true }).click();
+      expect(onCommand).toHaveBeenCalledWith('core.command.move_z', {
+        feedrate: '600',
+        distance: '1',
+      });
+    });
+
+    it('stops a step from the plate at its edge, and refuses one from the edge', async () => {
+      const onCommand = vi.fn(() =>
+        Promise.resolve({ kind: 'accepted' as const }),
+      );
+      const reported = await renderPlate({ x: 249.5, y: 75, z: 25 }, onCommand);
+
+      await page.getByRole('button', { name: 'X+', exact: true }).click();
+      expect(onCommand).toHaveBeenCalledWith('core.command.move', {
+        feedrate: '3000',
+        x: '0.5',
+      });
+
+      onCommand.mockClear();
+      reported.x = 250;
+      await expect.element(page.getByText('250 mm')).toBeVisible();
+      await page.getByRole('button', { name: 'X+', exact: true }).click();
+      expect(onCommand).not.toHaveBeenCalled();
+      await expect
+        .element(
+          page.getByText('The requested move is outside the build area.'),
+        )
+        .toBeVisible();
+    });
+
+    const nozzleAt = () => {
+      const button = page
+        .getByRole('button', { name: 'Nozzle position on the build plate' })
+        .element() as HTMLElement;
+      const marker = button.closest<HTMLElement>('.nozzle');
+      return {
+        button,
+        x: marker?.style.getPropertyValue('--x'),
+        y: marker?.style.getPropertyValue('--y'),
+      };
+    };
+
+    it('draws the nozzle at its share of the drawn plate', async () => {
+      await renderPlate({ x: 125, y: 52.5, z: 25 }, vi.fn());
+
+      const { button } = nozzleAt();
+      const plate = button
+        .closest<HTMLElement>('.plate')!
+        .getBoundingClientRect();
+      const marker = button.getBoundingClientRect();
+      const centre = {
+        x: marker.left + marker.width / 2,
+        y: marker.top + marker.height / 2,
+      };
+      // Within the plate's 1 px border.
+      expect(Math.abs(centre.x - plate.left - plate.width / 2)).toBeLessThan(2);
+      expect(Math.abs(centre.y - plate.top - plate.height * 0.75)).toBeLessThan(
+        2,
+      );
+    });
+
+    it('draws a nozzle past the plate on the edge it stands at, and drags it on', async () => {
+      const onCommand = vi.fn(() =>
+        Promise.resolve({ kind: 'accepted' as const }),
+      );
+      await renderPlate({ x: -1, y: -4, z: 2 }, onCommand);
+
+      const nozzle = nozzleAt();
+      expect(nozzle).toMatchObject({ x: '0', y: '1' });
+
+      const plot = nozzle.button.closest<HTMLElement>('.plot');
+      const { width, height } = plot!.getBoundingClientRect();
+      nozzle.button.setPointerCapture = () => undefined;
+      const { left, top } = nozzle.button.getBoundingClientRect();
+      const pointer = (type: string, dx: number, dy: number) =>
+        new PointerEvent(type, {
+          bubbles: true,
+          button: 0,
+          pointerId: 1,
+          isPrimary: true,
+          clientX: left + dx,
+          clientY: top + dy,
+        });
+      nozzle.button.dispatchEvent(pointer('pointerdown', 0, 0));
+      nozzle.button.dispatchEvent(
+        pointer('pointermove', width / 2, -height / 2),
+      );
+      nozzle.button.dispatchEvent(pointer('pointerup', width / 2, -height / 2));
+
+      // Half the plate from X −1, Y −4 lands at X 124, Y 101: a move of
+      // 125 and 105 mm.
+      await expect.poll(() => onCommand.mock.calls.length).toBe(1);
+      const [verb, args] = onCommand.mock.calls[0] as unknown as [
+        string,
+        { x: string; y: string },
+      ];
+      expect(verb).toBe('core.command.move');
+      expect(Number(args.x)).toBeCloseTo(125, 0);
+      expect(Number(args.y)).toBeCloseTo(105, 0);
+    });
+
+    const dragNozzle = (dx: number, dy: number) => {
+      const { button } = nozzleAt();
+      button.setPointerCapture = () => undefined;
+      const { left, top } = button.getBoundingClientRect();
+      const pointer = (type: string, x: number, y: number) =>
+        new PointerEvent(type, {
+          bubbles: true,
+          button: 0,
+          pointerId: 1,
+          isPrimary: true,
+          clientX: left + x,
+          clientY: top + y,
+        });
+      button.dispatchEvent(pointer('pointerdown', 0, 0));
+      button.dispatchEvent(pointer('pointermove', dx, dy));
+      button.dispatchEvent(pointer('pointerup', dx, dy));
+    };
+
+    const plotSize = () =>
+      nozzleAt().button.closest<HTMLElement>('.plot')!.getBoundingClientRect();
+
+    // A CORE One L homes to Y −7; a sideways drag from there moves X alone.
+    it('sends only the axis a drag from past the plate moved', async () => {
+      const onCommand = vi.fn(() =>
+        Promise.resolve({ kind: 'accepted' as const }),
+      );
+      await renderPlate({ x: 200, y: -7, z: 2 }, onCommand);
+
+      dragNozzle(plotSize().width / 10, 0);
+
+      await expect.poll(() => onCommand.mock.calls.length).toBe(1);
+      expect(onCommand).toHaveBeenCalledWith('core.command.move', {
+        feedrate: '3000',
+        x: '25',
+      });
+    });
+
+    // The nozzle's grab area reaches past the plate's edge, over the arrows.
+    it('steps with an arrow tapped next to a nozzle on the edge', async () => {
+      const onCommand = vi.fn(() =>
+        Promise.resolve({ kind: 'accepted' as const }),
+      );
+      await renderPlate({ x: 5, y: 105, z: 2 }, onCommand);
+
+      const arrow = page.getByRole('button', { name: 'X−', exact: true });
+      const { width, height } = arrow.element().getBoundingClientRect();
+      await arrow.click({ position: { x: width - 3, y: height / 2 } });
+
+      expect(onCommand).toHaveBeenCalledWith('core.command.move', {
+        feedrate: '3000',
+        x: '-5',
+      });
+    });
+
+    it('stops a drag over the edge of the plate on the edge', async () => {
+      const onCommand = vi.fn(() =>
+        Promise.resolve({ kind: 'accepted' as const }),
+      );
+      await renderPlate({ x: 10, y: 105, z: 2 }, onCommand);
+
+      dragNozzle(-plotSize().width / 5, 0);
+
+      await expect.poll(() => onCommand.mock.calls.length).toBe(1);
+      expect(onCommand).toHaveBeenCalledWith('core.command.move', {
+        feedrate: '3000',
+        x: '-10',
+      });
+    });
+
+    it('refuses a drag from past the plate further out, and says so', async () => {
+      const onCommand = vi.fn(() =>
+        Promise.resolve({ kind: 'accepted' as const }),
+      );
+      await renderPlate({ x: -1, y: -4, z: 2 }, onCommand);
+
+      const { width, height } = plotSize();
+      dragNozzle(-width / 4, height / 4);
+
+      await expect
+        .element(
+          page.getByText('The requested move is outside the build area.'),
+        )
+        .toBeVisible();
+      expect(onCommand).not.toHaveBeenCalled();
     });
 
     it('says why a drag is dropped when the reported position moved during it', async () => {

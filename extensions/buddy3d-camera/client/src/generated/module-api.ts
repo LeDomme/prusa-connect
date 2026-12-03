@@ -243,6 +243,11 @@ export interface components {
             timelapse?: boolean;
             /** @description In seconds. */
             timelapse_interval?: number;
+            /**
+             * Format: date-time
+             * @description When the module first read the timelapse as running, absent while it is off. The module keeps it in memory, so a restart of the module starts it again at the next status.
+             */
+            timelapse_since?: string;
             /** @description The name the camera gives itself on the network. */
             name?: string;
             ssid?: string;

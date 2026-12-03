@@ -479,9 +479,14 @@ describe('every slot has an outlet on its screen', () => {
           registry,
           `${EVERY_SLOT_NAMESPACE}.${EVERY_SLOT_ENTRY}`,
         );
-      } else if (slot === 'camera-section' || slot === 'camera-view') {
-        // A camera section mounts under each camera in the Cameras tab, and a
-        // camera view over a camera of the module's type while it plays.
+      } else if (
+        slot === 'camera-section' ||
+        slot === 'camera-view' ||
+        slot === 'camera-overlay'
+      ) {
+        // A camera section mounts under each camera in the Cameras tab, a
+        // camera view over a camera of the module's type while it plays, and
+        // a camera overlay over the picture of a camera of the module's type.
         // The page reads its cameras through the app's own client, so the
         // one camera that puts the Cameras tab on the page is answered there,
         // with the camera types that name its module.

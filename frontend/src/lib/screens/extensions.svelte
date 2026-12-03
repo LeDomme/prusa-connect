@@ -506,7 +506,14 @@
     highlighted = row.key;
 
     const wanted = version === '' ? row.version : version;
-    if (row.source !== 'marketplace' && wanted !== row.version) {
+    // Installing takes an organization administrator, whatever kind the
+    // person manages. A release already installed is still said to be.
+    const mayInstall = catalogue.mayAdministerOrg !== false;
+    const installed =
+      row.state !== 'available' && wanted === row.installedVersion;
+    if (!mayInstall && !installed) {
+      linkNotice = { kind: 'refused', module };
+    } else if (row.source !== 'marketplace' && wanted !== row.version) {
       // A local row names the address of one release only.
       linkNotice = {
         kind: 'localOnly',
@@ -514,7 +521,7 @@
         version: wanted,
         latest: row.version,
       };
-    } else if (row.state !== 'available' && wanted === row.installedVersion) {
+    } else if (installed) {
       linkNotice = { kind: 'installed', module };
     } else {
       asking = {
@@ -759,6 +766,16 @@
             <FaultAlert fault={writeFault} />
           {/if}
         </div>
+      {/if}
+
+      <!-- A read-only person is already told, by the notice above. -->
+      {#if catalogue.mayAdministerOrg === false && catalogue.modulesOn && !readOnly}
+        <Alert variant="info" data-part="install-locked">
+          <ShieldAlertIcon aria-hidden="true" />
+          <AlertDescription>
+            {t('app.settings.extensions.installLocked')}
+          </AlertDescription>
+        </Alert>
       {/if}
 
       {#if hiddenNote !== undefined}

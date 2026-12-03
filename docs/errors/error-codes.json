@@ -266,6 +266,18 @@
       ]
     },
     {
+      "code": "core.auth/CROSS_ORIGIN_REFUSED",
+      "status": 403,
+      "summary": "A page on another origin sent a write",
+      "action": "Send it from a page this server serves, or add the page's origin under Settings, allowed origins. A client that is not a browser sends no Origin header and is not refused.",
+      "retryable": false,
+      "redacted": false,
+      "params": [
+        "method",
+        "path"
+      ]
+    },
+    {
       "code": "core.auth/DECLARATION_REFUSED",
       "status": 400,
       "summary": "The extension may not declare a permission on that object",
@@ -313,6 +325,17 @@
       "retryable": true,
       "redacted": true,
       "params": []
+    },
+    {
+      "code": "core.auth/HOST_REFUSED",
+      "status": 403,
+      "summary": "This server serves no request with no credential to a name it does not know",
+      "action": "Open the server by its IP address, then add this name under Settings, Server, Network, such as http://printers.example:8080. It can also go under core.api.allowed_origins in the configuration file. Until then the server refuses every client sent to this name, a browser or not, because a web page could have pointed the name at it.",
+      "retryable": false,
+      "redacted": false,
+      "params": [
+        "name"
+      ]
     },
     {
       "code": "core.auth/INVALID_DEVICE_NAME",
@@ -1644,6 +1667,15 @@
         "declared",
         "reason"
       ]
+    },
+    {
+      "code": "core.resource/RELEASE_SOURCE_UNAVAILABLE",
+      "status": 502,
+      "summary": "The server could not read the releases from GitHub",
+      "action": "Try again in a moment. If it keeps failing, check that this server can reach github.com and that core.upgrade.release_repository, when set, names a repository that exists.",
+      "retryable": true,
+      "redacted": false,
+      "params": []
     },
     {
       "code": "core.resource/SAFE_MODE",

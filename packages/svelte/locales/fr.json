@@ -24,7 +24,6 @@
   "printerDetailFiles.reading.elapsed": "{seconds} jusqu'ici",
   "printerDetailFiles.reading.note": "L'imprimante lit ce dossier. Cela peut prendre un moment.",
   "printerDetailFiles.replace.confirm": "Remplacer",
-  "printerDetailFiles.replace.note": "Le fichier de l’imprimante est supprimé et celui-ci est envoyé à sa place.",
   "printerDetailFiles.replace.title": "Un fichier nommé {name} est déjà sur cette imprimante. Que faut-il faire ?",
   "printerDetailFiles.refresh": "Relire le dossier",
   "printerDetailFiles.retry": "Réessayer",
@@ -35,7 +34,7 @@
   "setupWizard.admission.ask.note": "Vous validez chaque nouvelle imprimante grâce à son code. C'est le choix le plus sûr.",
   "setupWizard.admission.ask.title": "Me demander d'abord",
   "setupWizard.admission.lead": "Une imprimante qui se connecte pour la première fois affiche un code sur son écran.",
-  "setupWizard.admission.open.note": "Une imprimante est ajoutée dès qu'elle se connecte. Ne choisissez cette option que sur un réseau de confiance.",
+  "setupWizard.admission.open.note": "Une imprimante est ajoutée dès qu'elle se connecte, et rien ne vérifie de quelle imprimante il s'agit. N'importe qui sur le réseau peut se connecter à la place de l'une de vos imprimantes. Ne choisissez cette option que sur un réseau de confiance.",
   "setupWizard.admission.open.title": "Accepter toutes les imprimantes",
   "setupWizard.admission.title": "Comment ajouter une nouvelle imprimante ?",
   "setupWizard.aside.tagline": "Vos imprimantes, sur votre propre serveur.",
@@ -373,5 +372,8 @@
   "setupWizard.welcome.pointLocal": "Vos imprimantes et vos fichiers restent sur votre réseau.",
   "setupWizard.welcome.pointTime": "La configuration prend environ deux minutes.",
   "setupWizard.welcome.start": "Commencer la configuration",
-  "setupWizard.welcome.title": "Bienvenue dans Prusa Connect"
+  "setupWizard.welcome.title": "Bienvenue dans Prusa Connect",
+  "addPrinter.wait.replaces.title": "Cette imprimante est déjà ici sous le nom {printer}",
+  "addPrinter.wait.replacesUnnamed.title": "Cette imprimante est déjà sur ce serveur",
+  "addPrinter.wait.replaces.note": "Ne la validez que si vous avez demandé à l'imprimante de se connecter à nouveau, par exemple après une réinitialisation d'usine. La validation retire l'accès que l'imprimante a actuellement."
 }

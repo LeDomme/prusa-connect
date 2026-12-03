@@ -53,6 +53,9 @@ type identity struct {
 	// an https deployment marks the cookie Secure and a plain-http one does not
 	// mark a cookie the browser would then never send back.
 	secureCookies bool
+	// open reports whether a request is served right now with no credential
+	// at all, and is nil on a deployment that never serves one so.
+	open func() bool
 }
 
 // buildIdentity constructs the identity layer this process runs with.
@@ -234,6 +237,7 @@ func buildLocalOrOpenIdentity(
 			principals: graphPrincipals{inner: unauthenticated{subject: core.Principal}},
 			sessions:   noIssuer{},
 			accounts:   noAccounts{},
+			open:       func() bool { return true },
 		}, nil
 	}
 
@@ -283,12 +287,15 @@ func buildLocalIdentity(
 
 	var principals httpapi.Principals = credentialPrincipals{inner: inner}
 
+	var open func() bool
+
 	if undecided != nil {
 		principals = modePrincipals{
 			mode:     undecided,
 			open:     graphPrincipals{inner: unauthenticated{subject: core.Principal}},
 			required: principals,
 		}
+		open = func() bool { return undecided.get() == resource.SetupOpen }
 	}
 
 	return identity{
@@ -301,6 +308,7 @@ func buildLocalIdentity(
 		appPairings:   apps,
 		expired:       store,
 		secureCookies: core.SecureCookies(),
+		open:          open,
 	}, nil
 }
 

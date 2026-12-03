@@ -245,6 +245,7 @@ func TestAValueOutsideAClosedSetIsRefused(t *testing.T) {
 
 	for _, query := range []httpapi.DeviceQuery{
 		{Sort: "temperature"},
+		{Sort: "cameras"},
 		{Order: "sideways"},
 		{Retired: "maybe"},
 		{Severities: []string{"fatal"}},

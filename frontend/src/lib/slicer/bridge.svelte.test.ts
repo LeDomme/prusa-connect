@@ -3,6 +3,7 @@
 import { createSlicer, type SlicerMessage } from '@prusa/connect-ui/slicer';
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { hostOf } from '../host';
 import {
   ASK_MS,
   type BridgeWindow,
@@ -88,6 +89,7 @@ const rig = (
   };
   const bridge = startSlicerBridge({
     page,
+    host: hostOf(page),
     slicer: createSlicer(() => page),
     endSession: () => {
       state.ended += 1;
@@ -310,6 +312,22 @@ describe('the page inside PrusaSlicer', () => {
     ]);
     expect(r.looks).toEqual([{ language: 'cs', dark: true }]);
     expect(r.reloads).toBe(0);
+  });
+
+  // The page keeps the language it chose without the slicer, such as the
+  // server's default, rather than taking English as if a person chose it.
+  it('names no language to the page for one it ships no catalogue for', () => {
+    const r = rig();
+
+    api(r.page).v2.init({ language: 'ja_JP', colorMode: 'DARK' });
+
+    expect(r.heard).toEqual([
+      {
+        type: 'slicerinit',
+        detail: { apiVersion: 2, data: { language: 'en', colorMode: 'DARK' } },
+      },
+    ]);
+    expect(r.looks).toEqual([{ dark: true }]);
   });
 
   it('swaps the two nozzle flags for version 1 and not for version 2', () => {

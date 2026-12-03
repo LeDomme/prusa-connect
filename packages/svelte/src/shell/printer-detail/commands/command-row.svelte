@@ -94,6 +94,7 @@
   const percentMin = 20;
   const percentMax = 999;
   let percent = $state(TUNING_REFERENCE_PERCENT);
+  let refused = $state(false);
   const tuningArgument = $derived.by((): TuningArgument | undefined => {
     if (entry.args.length !== 1) return undefined;
     if (entry.verb === VERBS.speed && entry.args[0] === 'speed') return 'speed';
@@ -105,6 +106,7 @@
     if (!open || tuningArgument === undefined) return;
     const current = tuning?.[tuningArgument] ?? TUNING_REFERENCE_PERCENT;
     percent = Math.min(percentMax, Math.max(percentMin, Math.round(current)));
+    refused = false;
   }
 
   const refusal = $derived(
@@ -209,6 +211,7 @@
         description={confirmation}
         confirmLabel={name}
         onConfirm={send}
+        confirmDisabled={refused}
         onOpenChange={resetTuning}
         variant={tuningArgument ? 'confirm' : 'destructive'}
       >
@@ -217,6 +220,9 @@
             value={percent}
             onCommit={(next: number) => {
               percent = Math.round(next);
+            }}
+            onRefusal={(next: boolean) => {
+              refused = next;
             }}
             min={percentMin}
             max={percentMax}

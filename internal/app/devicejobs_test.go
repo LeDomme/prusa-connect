@@ -671,3 +671,31 @@ func TestAPrintThatStoppedKeepsItsWordWhenTheMachineIdlesInsideOneFlush(t *testi
 		"two flushes after the print ended the row no longer says how it ended")
 	require.Nil(t, after.Current)
 }
+
+// A simulated print reports the objects its file labels, and a cancel sent
+// through the API reaches the machine and comes back on the print's row.
+func TestAnObjectCancelledThroughTheAPIIsSkippedOnThePrint(t *testing.T) {
+	t.Parallel()
+
+	running := start(t, t.TempDir(), "core:\n  log:\n    level: error\n")
+
+	dialIn(t, running, "SIM-JOB-OBJECTS")
+
+	fleet := printers(t, running)
+	require.Len(t, fleet, 1)
+
+	id := fleet[0].ID
+
+	sendVerb(t, running, id,
+		`{"verb":"core.command.start_print","args":{"path":"usb/tangle.bgcode"}}`)
+	awaitJob(t, running, id, "both objects reported", func(found httpapi.DeviceJobs) bool {
+		return found.Current != nil && len(found.Current.Objects) == 2
+	})
+
+	sendVerb(t, running, id, `{"verb":"core.command.cancel_object","args":{"id":"1"}}`)
+	cancelled := awaitJob(t, running, id, "object 1 cancelled", func(found httpapi.DeviceJobs) bool {
+		return found.Current != nil && len(found.Current.Objects) == 2 && found.Current.Objects[1].Cancelled
+	})
+
+	require.False(t, cancelled.Current.Objects[0].Cancelled, "the other object was cancelled too")
+}

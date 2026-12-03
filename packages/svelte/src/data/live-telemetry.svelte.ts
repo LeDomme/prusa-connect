@@ -2,9 +2,10 @@
 // tree on the tools page.
 import type { EventSubscription, StreamEvent } from '@prusa/connect';
 
-import { type TelemetryPoint } from '../domain';
+import { type JobObject, type TelemetryPoint } from '../domain';
 import { type DataFault, faultOf } from './fault';
 import {
+  jobObjectsSampleOf,
   sampleOf,
   TELEMETRY_EVENTS,
   type TelemetryClient,
@@ -69,6 +70,7 @@ export class LiveTelemetry {
 
   #values = $state.raw<Readonly<Record<string, TelemetryReading>>>({});
   #series = $state.raw<Readonly<Record<string, readonly TelemetryPoint[]>>>({});
+  #jobObjects = $state.raw<readonly JobObject[] | null | undefined>(undefined);
   #error = $state<DataFault | undefined>(undefined);
   #frames = $state(0);
   #subscription: EventSubscription | undefined;
@@ -125,6 +127,15 @@ export class LiveTelemetry {
     return this.#values[path]?.value;
   }
 
+  /**
+   * The newest objects of the print the machine can cancel, null for a print
+   * it has said nothing about, and undefined before the first frame. They are
+   * kept apart from `values`, which holds the scalars a table draws.
+   */
+  get jobObjects(): readonly JobObject[] | null | undefined {
+    return this.#jobObjects;
+  }
+
   /** The recent numeric points at one path, oldest first. */
   points(path: string): readonly TelemetryPoint[] {
     return this.#series[path] ?? [];
@@ -156,6 +167,14 @@ export class LiveTelemetry {
    * A frame about another printer is ignored.
    */
   apply(event: StreamEvent): void {
+    const objects = jobObjectsSampleOf(event);
+    if (objects !== undefined) {
+      if (objects.deviceId !== this.#deviceId) return;
+      this.#jobObjects = objects.objects;
+      this.#frames += 1;
+      return;
+    }
+
     const sample = sampleOf(event);
     if (sample?.deviceId !== this.#deviceId) return;
 
@@ -183,6 +202,7 @@ export class LiveTelemetry {
   clear(): void {
     this.#values = {};
     this.#series = {};
+    this.#jobObjects = undefined;
     this.#frames = 0;
   }
 

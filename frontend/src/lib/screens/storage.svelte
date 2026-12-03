@@ -107,6 +107,7 @@
     devices={ctx.fleet.devices}
     {transitions}
     printerStorages={ctx.printerStorages}
+    transfers={ctx.running.rows}
     onPrint={ctx.print}
     onPrinted={(printers: readonly string[]) => {
       ctx.go(printedHref(printers));
@@ -123,6 +124,8 @@
   {#if sharing}
     <SharedStores
       stores={ctx.fractalStores}
+      printers={ctx.fractalPrinters}
+      devices={ctx.fleet.devices}
       onNavigate={(place: SharedPlace | undefined) => {
         ctx.go(withSharedPlace(ctx.path, place));
       }}

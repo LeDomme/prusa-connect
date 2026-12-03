@@ -279,6 +279,13 @@
   <PrinterFilesPanel {device} {commands} files={source({ entries })} />
 </Story>
 
+<!-- Too narrow for the Modified column, so the toolbar offers the sort. -->
+<Story name="Sorted Newest First In A Narrow Pane" asChild>
+  <div class="max-w-160">
+    <PrinterFilesPanel {device} {commands} files={source({ entries })} />
+  </div>
+</Story>
+
 <!-- A firmware image wears its kind as a badge and offers Flash where a. -->
 <Story name="Firmware On The Drive" asChild>
   <PrinterFilesPanel

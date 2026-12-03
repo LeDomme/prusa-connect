@@ -19,6 +19,7 @@ import (
 	"github.com/prusa3d/prusa-connect/internal/kernel/machinetext"
 	"github.com/prusa3d/prusa-connect/internal/kernel/ref"
 	"github.com/prusa3d/prusa-connect/internal/platform/observability/health"
+	"github.com/prusa3d/prusa-connect/internal/printfile"
 	"github.com/prusa3d/prusa-connect/internal/transport/http/httpapi"
 	"github.com/prusa3d/prusa-connect/sdk/connectorapi"
 	"github.com/prusa3d/prusa-connect/sdk/fault"
@@ -188,6 +189,7 @@ func fileOf(file connectorapi.File) httpapi.DeviceFile {
 		PrinterModel:     file.PrinterModel,
 		LayerHeightMM:    file.LayerHeightMM,
 		Material:         file.Material,
+		Objects:          printObjectsOf(printfile.LabelledObjects(file.ObjectsInfo)),
 	}
 
 	if file.Modified > 0 {

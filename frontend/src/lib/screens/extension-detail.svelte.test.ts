@@ -62,6 +62,66 @@ const open = async (
   return ctx;
 };
 
+const INSTALL_LOCKED =
+  'Only an organization administrator can install and update extensions.';
+
+/**
+ * The Ports tab of an installed module the index offers a newer release of,
+ * for a person who may configure the kinds `allowed` names and is no
+ * organization administrator.
+ */
+const openUpdate = async (allowed: readonly string[]) => {
+  const offer = {
+    module: 'github.com/acme/spools',
+    name: 'spools',
+    namespace: NAMESPACE,
+    kind: 'sink',
+    version: '2.0.0',
+    origin: 'local',
+    source: '/srv/releases/spools',
+    installed: true,
+    installed_version: '1.0.0',
+    instance: 'sink:spools',
+    requests_known: true,
+    permissions: ['observe'],
+  };
+  const access = (call: Call) => {
+    const { object_id: kind } = JSON.parse(call.body ?? '{}') as {
+      object_id: string;
+    };
+
+    return json(200, {
+      allowed: allowed.includes(kind),
+      actions: [],
+      authorization_epoch: 1,
+    });
+  };
+  const ctx = await open(
+    new SlotRegistry(),
+    [
+      {
+        ...instance,
+        ui: undefined,
+        module: {
+          ...instance.module,
+          asked: {
+            permissions: ['observe'],
+            listen: [
+              { name: 'syslog', network: 'udp', port: 5514, why: 'logs' },
+            ],
+          },
+        },
+      },
+    ],
+    { namespace: NAMESPACE, tab: 'ports' },
+    {
+      'GET /api/v1/modules/index': json(200, { items: [offer] }),
+      'POST /api/v1/access/check': access,
+    },
+  );
+  await ctx.moduleCatalogue.load();
+};
+
 describe('the page of one extension', () => {
   // ADR-20261027-e6k: what it depends on, and that a module another one
   // requires stays until that one is removed.
@@ -208,6 +268,44 @@ describe('the page of one extension', () => {
     expect(document.body.textContent).not.toContain('config.yaml');
   });
 
+  // Updating and saving ports install a release, which takes an organization
+  // administrator whatever kind the person manages.
+  it('greys update and locks the ports for a kind manager who is no organization administrator', async () => {
+    await openUpdate(['sink']);
+
+    await expect
+      .element(page.getByRole('button', { name: /Update to 2.0.0/u }))
+      .toBeDisabled();
+    await expect.element(page.getByText(INSTALL_LOCKED)).toBeVisible();
+    await expect
+      .element(
+        page
+          .getByRole('tabpanel')
+          .getByText(
+            /Only an organization administrator can change the ports/u,
+          ),
+      )
+      .toBeVisible();
+  });
+
+  // A person who may not configure the kind is offered no update at all, so
+  // nothing explains a button that is not there.
+  it('says nothing about updating to a person who may not configure the kind', async () => {
+    await openUpdate([]);
+
+    await expect
+      .element(
+        page
+          .getByRole('tabpanel')
+          .getByText('You may not change this extension.'),
+      )
+      .toBeVisible();
+    expect(
+      page.getByRole('button', { name: /Update to/u }).elements(),
+    ).toHaveLength(0);
+    expect(document.querySelector('[data-part="update-locked"]')).toBeNull();
+  });
+
   // Saving a port installs the release again, which the server refuses while
   // modules are off, so the tab says why instead of pointing at module add.
   it('locks the ports of an installed module while modules are off', async () => {
@@ -344,6 +442,69 @@ describe('the page of one extension', () => {
     expect(tabs[0]?.textContent).toContain('Settings');
     expect(tabs[0]?.getAttribute('aria-selected')).toBe('true');
     expect(tabs[1]?.textContent).toContain('Spool shelves');
+  });
+
+  it('draws what the module said about a setting: its title and the value in use', async () => {
+    const registry = new SlotRegistry();
+    registry.declare(NAMESPACE, contributes);
+    registry.registerSection(NAMESPACE, 'settings', 'spools', PlainPane);
+    registry.describeSetting(NAMESPACE, 'shelf', {
+      title: 'Shelf address',
+      placeholder: () => Promise.resolve('192.168.1.20'),
+    });
+
+    await open(
+      registry,
+      [
+        {
+          ...instance,
+          config: {},
+          module: {
+            ...instance.module,
+            options: [{ key: 'shelf', type: 'string', default: '', doc: '' }],
+          },
+        },
+      ],
+      { namespace: NAMESPACE },
+    );
+
+    const field = page.getByLabelText('Shelf address');
+    await expect.element(field).toHaveAttribute('placeholder', '192.168.1.20');
+  });
+
+  it('keeps the manifest default when the module gives no value in use', async () => {
+    const registry = new SlotRegistry();
+    registry.describeSetting(NAMESPACE, 'shelf', {
+      placeholder: () => Promise.reject(new Error('offline')),
+    });
+    registry.describeSetting(NAMESPACE, 'label', {
+      placeholder: () => Promise.resolve(undefined),
+    });
+
+    await open(
+      registry,
+      [
+        {
+          ...instance,
+          config: {},
+          module: {
+            ...instance.module,
+            options: [
+              { key: 'shelf', type: 'string', default: 'A1', doc: '' },
+              { key: 'label', type: 'string', default: 'Spools', doc: '' },
+            ],
+          },
+        },
+      ],
+      { namespace: NAMESPACE },
+    );
+
+    await expect
+      .element(page.getByLabelText('Shelf'))
+      .toHaveAttribute('placeholder', 'A1');
+    await expect
+      .element(page.getByLabelText('Label'))
+      .toHaveAttribute('placeholder', 'Spools');
   });
 
   it('opens on no pane of a module the app refused', async () => {

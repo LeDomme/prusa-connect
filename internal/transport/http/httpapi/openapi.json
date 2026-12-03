@@ -2998,6 +2998,17 @@
             "description": "What the printer addresses the entry by. On a FAT storage that is the short name, which is not what a person reads.",
             "type": "string"
           },
+          "objects": {
+            "description": "The objects the slicer labelled, in the order of its objects_info, with the outline of each on the bed. A printer cancels an object by its id. Present only on the directory of an answer about one print file that labels any.",
+            "items": {
+              "$ref": "#/components/schemas/PrintObject"
+            },
+            "maxItems": 4096,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "path": {
             "description": "The storage-prefixed path, such as usb/models/part.bgcode. It is what the files endpoint takes.",
             "type": "string"
@@ -3822,7 +3833,8 @@
               "model",
               "state",
               "last_seen",
-              "id"
+              "id",
+              "camera"
             ],
             "type": "string"
           }
@@ -9307,6 +9319,10 @@
             "description": "The model the device reported, in its own spelling.",
             "type": "string"
           },
+          "replaces": {
+            "description": "The id of the device this machine is already here as. It is absent for a machine this server has not met. Approving such a registration takes away the access that device has now, so check that the code is the one on the machine's screen.",
+            "type": "string"
+          },
           "serial": {
             "description": "The serial number the device reported, in its own spelling.",
             "type": "string"
@@ -9637,6 +9653,16 @@
       "ResourceContributes": {
         "additionalProperties": false,
         "properties": {
+          "camera_overlay": {
+            "description": "The controls of a camera of a type the module offers, drawn over its picture wherever the picture is drawn.",
+            "items": {
+              "$ref": "#/components/schemas/ResourceSection"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "camera_section": {
             "description": "A section under each camera in a printer's Cameras tab. A module draws nothing for a camera it does not know.",
             "items": {
@@ -10310,7 +10336,7 @@
           },
           "asked": {
             "$ref": "#/components/schemas/ModuleRequests",
-            "description": "What the install granted: the permissions, events and records room the release asked for when an operator approved it. Absent for an install without approval, which leaves the module switched off; switching such a module on starts it with nothing granted."
+            "description": "What the install granted: the permissions, events and records room the release asked for when an operator approved it. Absent for an install without approval, which leaves the module switched off; switching such a module on starts it with nothing granted, and takes the admin role on the organization."
           },
           "author": {
             "description": "Who answers for this module, from its manifest's codeowner key.",
@@ -11292,6 +11318,14 @@
           "postgres_backup_ack_required": {
             "description": "Whether applying an update needs postgres_backup_ack, because a PostgreSQL database is outside the backup the update takes.",
             "type": "boolean"
+          },
+          "update_portal": {
+            "description": "Whether a pairing with the Beta Portal moves online updates to the portal. False when core.upgrade.release_repository names a repository.",
+            "type": "boolean"
+          },
+          "update_repository": {
+            "description": "The GitHub owner and repository this server takes online updates from while it is not paired with the Beta Portal. Empty while updates are off.",
+            "type": "string"
           },
           "version": {
             "description": "The semantic version reported by this core binary.",
@@ -17816,19 +17850,20 @@
             }
           },
           {
-            "description": "Order the answer by this field. Omitted is urgency: errors first, then printers waiting for a person, then silent ones, then the rest; ties are broken by device id. The order is applied before the page is cut, so paging through a sorted fleet walks it once.",
+            "description": "Order the answer by this field. Omitted is urgency: errors first, then printers waiting for a person, then silent ones, then the rest; ties are broken by device id. camera puts first the printers that have a camera the caller may see, and orders each group by name and then by device id. With desc the printers without a camera come first, and the names stay in ascending order. The order is applied before the page is cut, so paging through a sorted fleet walks it once.",
             "explode": false,
             "in": "query",
             "name": "sort",
             "schema": {
-              "description": "Order the answer by this field. Omitted is urgency: errors first, then printers waiting for a person, then silent ones, then the rest; ties are broken by device id. The order is applied before the page is cut, so paging through a sorted fleet walks it once.",
+              "description": "Order the answer by this field. Omitted is urgency: errors first, then printers waiting for a person, then silent ones, then the rest; ties are broken by device id. camera puts first the printers that have a camera the caller may see, and orders each group by name and then by device id. With desc the printers without a camera come first, and the names stay in ascending order. The order is applied before the page is cut, so paging through a sorted fleet walks it once.",
               "enum": [
                 "urgency",
                 "name",
                 "model",
                 "state",
                 "last_seen",
-                "id"
+                "id",
+                "camera"
               ],
               "examples": [
                 "name"
@@ -18437,6 +18472,10 @@
                     {
                       "default_order": "asc",
                       "field": "id"
+                    },
+                    {
+                      "default_order": "asc",
+                      "field": "camera"
                     }
                   ],
                   "total": 12
@@ -25843,7 +25882,7 @@
     },
     "/api/v1/modules": {
       "post": {
-        "description": "Stages a release, reads its manifest, holds the version to the range that was asked for, checks this core is one the module runs on, verifies the digests and writes the declaration into the machine-owned overlay. It is the `module add` command over HTTP, through the same functions and with the same refusals, so a page can install without shell access.\n\nNothing is written until every check has passed, so a refusal leaves the deployment exactly as it was. Without `approve` the module is installed and switched off, and the answer lists the permissions and the events the manifest asks for: read them, then install again with `approve` or switch the instance on with put-resource. A module the operator declared in their own configuration file is refused, because this server never writes that file.\n\nThe install takes effect at once. This server reads the declaration it has just written and converges on it: a module that was switched on starts here, its routes and its bundle are served, and list-resources carries the new instance with its `ui` object, so a page that reads the listing again draws the module's sidebar entry without anybody restarting anything. The answer waits a few seconds for the module to start. `state` says what it reached: `ready` when it is serving, `failed` with the cause in `reason` when it did not start, and `starting` when the start was still going when the wait ended. A module whose settings are missing or refused is `failed`, and the install itself still succeeded: write the settings with put-resource, which starts the module again. `running` is true only when the module is serving, and `restart` is true only when this server still has to be restarted to pick the declaration up.\n\nWith no `from`, the release is the one the configured marketplace offers for `module` at exactly `version`, and its digest is the marketplace's. Every fetched release is hashed while it is written and refused with MODULE_DIGEST_MISMATCH when it differs from the stated digest, before anything is unpacked. A `from` URL takes `sha256`. A download is https, and so is every redirect it follows. It never connects to this machine or the local network, except to the port of a marketplace configured on loopback for local development. A download that fails answers MODULE_DOWNLOAD_FAILED, with the same detail whatever the address answered.\n\nWith `approve`, the manifest is held to what the operator was shown: what the marketplace lists for the release, and `expect` when the request carries it. A manifest asking for anything beyond either is refused with MODULE_REQUESTS_CHANGED. A release whose name another module already holds is refused with MODULE_NAME_TAKEN.\n\nWhile the operator's core.modules_enabled is false, every install and every update is refused with MODULES_DISABLED, and in safe mode SAFE_MODE, before anything is read or downloaded.\n\nWith `approve`, the install writes the module's grants into the authorization graph, the same grants `module add -approve` writes. A module that asks for observe gets the viewer role on the organization, so it reads every printer. The grants are written as the caller, so the caller needs the admin role on the organization, and an install the graph would refuse writes nothing. The same role is needed whenever `approve` records what the module may do as itself, even a permission no grant answers, `check_absent_people` and `list_people`. `approved` lists what was written and `withheld` what was not.\n\nA reinstall takes back each grant the old declaration justified and the new manifest no longer asks for, and it is refused before anything is written when the caller could not take one back. The graph does not record who wrote a grant, so a grant an administrator wrote by hand that is the same as one of those is taken back too. Installs and removals of modules run one at a time.\n\nInstalling over an installed module is the update: the running process is stopped before its files are replaced. With `approve`, an update keeps what the operator decided: a permission or an event they took away stays away, a records room they set is kept unless `records_mib` names another, and `added` lists what the release asks for that the one before did not.\n\nAn update is kept only when the new release starts. The release it replaces is kept aside until then, and the answer waits up to a minute, because a module may migrate a database of its own before it reports ready. A new release that fails to start, such as one whose migration failed or one older than its database allows, is taken back: the old files, declaration and grants return, the old release runs again, and the answer is MODULE_UPDATE_ROLLED_BACK with the cause in reason. A migration that fails is undone whole, so the database is as it was. `schema_version` and `migrations` say what a start that succeeded did to the module's own database.\n\nIt takes configure_resource on the resource kind the manifest declares, which is the permission to administer that part of this server's configuration.",
+        "description": "Stages a release, reads its manifest, holds the version to the range that was asked for, checks this core is one the module runs on, verifies the digests and writes the declaration into the machine-owned overlay. It is the `module add` command over HTTP, through the same functions and with the same refusals, so a page can install without shell access.\n\nNothing is written until every check has passed, so a refusal leaves the deployment exactly as it was. Without `approve` the module is installed and switched off, and the answer lists the permissions and the events the manifest asks for: read them, then install again with `approve` or switch the instance on with put-resource. A module the operator declared in their own configuration file is refused, because this server never writes that file.\n\nThe install takes effect at once. This server reads the declaration it has just written and converges on it: a module that was switched on starts here, its routes and its bundle are served, and list-resources carries the new instance with its `ui` object, so a page that reads the listing again draws the module's sidebar entry without anybody restarting anything. The answer waits a few seconds for the module to start. `state` says what it reached: `ready` when it is serving, `failed` with the cause in `reason` when it did not start, and `starting` when the start was still going when the wait ended. A module whose settings are missing or refused is `failed`, and the install itself still succeeded: write the settings with put-resource, which starts the module again. `running` is true only when the module is serving, and `restart` is true only when this server still has to be restarted to pick the declaration up.\n\nWith no `from`, the release is the one the configured marketplace offers for `module` at exactly `version`, and its digest is the marketplace's. Every fetched release is hashed while it is written and refused with MODULE_DIGEST_MISMATCH when it differs from the stated digest, before anything is unpacked. A `from` URL takes `sha256`. A download is https, and so is every redirect it follows. It never connects to this machine or the local network, except to the port of a marketplace configured on loopback for local development. A download that fails answers MODULE_DOWNLOAD_FAILED, with the same detail whatever the address answered.\n\nWith `approve`, the manifest is held to what the operator was shown: what the marketplace lists for the release, and `expect` when the request carries it. A manifest asking for anything beyond either is refused with MODULE_REQUESTS_CHANGED. A release whose name another module already holds is refused with MODULE_NAME_TAKEN.\n\nWhile the operator's core.modules_enabled is false, every install and every update is refused with MODULES_DISABLED, and in safe mode SAFE_MODE, before anything is read or downloaded.\n\nWith `approve`, the install writes the module's grants into the authorization graph, the same grants `module add -approve` writes. A module that asks for observe gets the viewer role on the organization, so it reads every printer. The grants are written as the caller, so the caller needs the admin role on the organization, and an install the graph would refuse writes nothing. The same role is needed whenever `approve` records what the module may do as itself, even a permission no grant answers, `check_absent_people` and `list_people`. `approved` lists what was written and `withheld` what was not.\n\nA reinstall takes back each grant the old declaration justified and the new manifest no longer asks for, and it is refused before anything is written when the caller could not take one back. The graph does not record who wrote a grant, so a grant an administrator wrote by hand that is the same as one of those is taken back too. Installs and removals of modules run one at a time.\n\nInstalling over an installed module is the update: the running process is stopped before its files are replaced. With `approve`, an update keeps what the operator decided: a permission or an event they took away stays away, a records room they set is kept unless `records_mib` names another, and `added` lists what the release asks for that the one before did not.\n\nAn update is kept only when the new release starts. The release it replaces is kept aside until then, and the answer waits up to a minute, because a module may migrate a database of its own before it reports ready. A new release that fails to start, such as one whose migration failed or one older than its database allows, is taken back: the old files, declaration and grants return, the old release runs again, and the answer is MODULE_UPDATE_ROLLED_BACK with the cause in reason. A migration that fails is undone whole, so the database is as it was. `schema_version` and `migrations` say what a start that succeeded did to the module's own database.\n\nIt takes the admin role on this server's organization, because a module is code this server runs as itself, and configure_resource on the resource kind the manifest declares.",
         "operationId": "install-module",
         "requestBody": {
           "content": {
@@ -26718,7 +26757,7 @@
     },
     "/api/v1/modules/plan": {
       "post": {
-        "description": "Resolves one release against the modules installed here and the index, and answers the modules it requires that this server does not have, with the release chosen for each and every request each one makes. For each missing module the resolver takes the newest release in the range of every module that names it, the new one and every installed one, and the release the lock names when it is in range. Nothing is written. Send the answer back as `dependencies` on install-module, which adds exactly these with the same approve.\n\nA release no set of modules fits answers MODULE_DEPENDENCY_CONFLICT, which names who needs what. A module no index offers answers MODULE_DEPENDENCY_NOT_OFFERED. An installed module outside a range answers MODULE_DEPENDENCY_CONFLICT and names it, because an install never updates another module. It takes configure_resource, as install-module does.",
+        "description": "Resolves one release against the modules installed here and the index, and answers the modules it requires that this server does not have, with the release chosen for each and every request each one makes. For each missing module the resolver takes the newest release in the range of every module that names it, the new one and every installed one, and the release the lock names when it is in range. Nothing is written. Send the answer back as `dependencies` on install-module, which adds exactly these with the same approve.\n\nA release no set of modules fits answers MODULE_DEPENDENCY_CONFLICT, which names who needs what. A module no index offers answers MODULE_DEPENDENCY_NOT_OFFERED. An installed module outside a range answers MODULE_DEPENDENCY_CONFLICT and names it, because an install never updates another module. It takes the admin role on this server's organization and configure_resource on a resource kind, as install-module does.",
         "operationId": "plan-module-install",
         "requestBody": {
           "content": {
@@ -28935,7 +28974,7 @@
         ]
       },
       "put": {
-        "description": "Writes the declaration into the machine-owned overlay and reconciles. The spec is validated first: a rejected one leaves the files untouched. An If-Match tag list or If-None-Match: * is required, because a person editing the configuration by hand is the other writer and neither of those can be sent without having read this instance or asked that it not exist. A write that creates answers 201 with a Location; one that replaces answers 200. type is fixed at creation, and an instance whose source is the operator's file is refused. A read never carries a credential, so `xxxxx` under a key the type declared as one means keep the value that is stored. Write the credential itself to change it. The marker sent for a credential this instance has none stored for is refused, because there would be nothing to keep and the instance would hold the marker as its password. The answer is redacted the way a read is. While the operator's core.modules_enabled is false, a write that switches a module this server installed from off to on answers 409 core.resource/MODULES_DISABLED. A write that leaves it as it is, or switches it off, is accepted. In safe mode the same write answers 409 core.resource/SAFE_MODE, for a module declared in the configuration file as well.",
+        "description": "Writes the declaration into the machine-owned overlay and reconciles. The spec is validated first: a rejected one leaves the files untouched. An If-Match tag list or If-None-Match: * is required, because a person editing the configuration by hand is the other writer and neither of those can be sent without having read this instance or asked that it not exist. A write that creates answers 201 with a Location; one that replaces answers 200. type is fixed at creation, and an instance whose source is the operator's file is refused. A read never carries a credential, so `xxxxx` under a key the type declared as one means keep the value that is stored. Write the credential itself to change it. The marker sent for a credential this instance has none stored for is refused, because there would be nothing to keep and the instance would hold the marker as its password. The answer is redacted the way a read is. While the operator's core.modules_enabled is false, a write that switches a module this server installed from off to on answers 409 core.resource/MODULES_DISABLED. A write that leaves it as it is, or switches it off, is accepted. In safe mode the same write answers 409 core.resource/SAFE_MODE, for a module declared in the configuration file as well. Switching on a module installed without approval takes the admin role on the organization.",
         "operationId": "put-resource",
         "parameters": [
           {

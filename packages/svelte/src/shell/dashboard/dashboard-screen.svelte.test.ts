@@ -546,6 +546,136 @@ describe('the dashboard screen', () => {
     expect(moves.kiosk).toEqual([false]);
   });
 
+  it('puts the wall view over the whole screen and takes it back', async () => {
+    onTestFinished(async () => {
+      if (document.fullscreenElement !== null) await document.exitFullscreen();
+    });
+    await open({ id: 4, kiosk: true });
+
+    await userEvent.click(page.getByRole('button', { name: 'Full screen' }));
+
+    // A dialog cannot be the full screen element, so the page is, and the
+    // wall stays drawn over it from the top layer.
+    await expect
+      .poll(() => document.fullscreenElement)
+      .toBe(document.documentElement);
+    const wall = page.getByRole('dialog', { name: 'Workshop wall' });
+    await expect.element(wall).toBeVisible();
+    expect(wall.element().matches(':modal')).toBe(true);
+
+    await userEvent.click(
+      page.getByRole('button', { name: 'Leave full screen' }),
+    );
+    await expect.poll(() => document.fullscreenElement).toBeNull();
+    await expect.element(wall).toBeVisible();
+  });
+
+  it('opens the wall with the focus on its first button', async () => {
+    await open({ id: 4, kiosk: true });
+
+    await expect
+      .element(page.getByRole('button', { name: 'Full screen' }))
+      .toHaveFocus();
+  });
+
+  it('offers no full screen where the browser has none', async () => {
+    const enabled = Object.getOwnPropertyDescriptor(
+      Document.prototype,
+      'fullscreenEnabled',
+    );
+    Object.defineProperty(document, 'fullscreenEnabled', {
+      configurable: true,
+      get: () => false,
+    });
+    onTestFinished(() => {
+      Reflect.deleteProperty(document, 'fullscreenEnabled');
+      expect(
+        Object.getOwnPropertyDescriptor(
+          Document.prototype,
+          'fullscreenEnabled',
+        ),
+      ).toEqual(enabled);
+    });
+    await open({ id: 4, kiosk: true });
+
+    await expect
+      .element(page.getByRole('button', { name: 'Leave the wall view' }))
+      .toBeVisible();
+    await expect
+      .element(page.getByRole('button', { name: 'Full screen' }))
+      .not.toBeInTheDocument();
+  });
+
+  it('leaves full screen when the wall closes without its own buttons', async () => {
+    onTestFinished(async () => {
+      if (document.fullscreenElement !== null) await document.exitFullscreen();
+    });
+    const { screen } = await open({ id: 4, kiosk: true });
+    await userEvent.click(page.getByRole('button', { name: 'Full screen' }));
+    await expect
+      .poll(() => document.fullscreenElement)
+      .toBe(document.documentElement);
+
+    // A printer tile link or the browser's Back closes the wall this way.
+    await screen.rerender({ kiosk: false });
+
+    await expect.poll(() => document.fullscreenElement).toBeNull();
+  });
+
+  it('leaves full screen when the wall closes while the browser switches to it', async () => {
+    onTestFinished(async () => {
+      if (document.fullscreenElement !== null) await document.exitFullscreen();
+    });
+    const { screen } = await open({ id: 4, kiosk: true });
+    let entered = false;
+    const switched = (): void => {
+      if (document.fullscreenElement !== null) entered = true;
+    };
+    document.addEventListener('fullscreenchange', switched);
+    onTestFinished(() => {
+      document.removeEventListener('fullscreenchange', switched);
+    });
+    // Back pressed at once, before the request for full screen completes.
+    document.addEventListener(
+      'click',
+      () => void screen.rerender({ kiosk: false }),
+      { once: true },
+    );
+
+    await userEvent.click(page.getByRole('button', { name: 'Full screen' }));
+    await expect.poll(() => entered).toBe(true);
+
+    await expect.poll(() => document.fullscreenElement).toBeNull();
+  });
+
+  it('opens the wall on a page already in full screen with the button to leave it', async () => {
+    onTestFinished(async () => {
+      if (document.fullscreenElement !== null) await document.exitFullscreen();
+    });
+    const { screen } = await open({ id: 4 });
+    const heading = page.getByRole('heading', {
+      level: 1,
+      name: /Workshop wall/,
+    });
+    heading
+      .element()
+      .addEventListener(
+        'click',
+        () => void document.documentElement.requestFullscreen(),
+        { once: true },
+      );
+    await userEvent.click(heading);
+    await expect
+      .poll(() => document.fullscreenElement)
+      .toBe(document.documentElement);
+
+    await screen.rerender({ kiosk: true });
+
+    await expect
+      .element(page.getByRole('button', { name: 'Leave full screen' }))
+      .toBeVisible();
+  });
+
   it('fills the height of the screen on a wall, whatever the density', async () => {
     const spacious = storedDashboard(4, 'Workshop wall', WALL.cards, {
       density: 'spacious',

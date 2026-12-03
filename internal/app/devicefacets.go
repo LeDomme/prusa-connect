@@ -32,6 +32,7 @@ var listingSorts = []httpapi.DeviceSort{
 	{Field: sortByState, DefaultOrder: orderAscending},
 	{Field: sortBySeen, DefaultOrder: orderDescending},
 	{Field: sortByID, DefaultOrder: orderAscending},
+	{Field: sortByCamera, DefaultOrder: orderAscending},
 }
 
 // tally counts one dimension's values by a folded key and keeps the first

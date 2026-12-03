@@ -68,6 +68,7 @@ const held = () => {
     star: () => Promise.resolve(),
     catalogue: () => Promise.reject(new Error('unused')),
     download: () => Promise.reject(new Error('unused')),
+    upload: () => Promise.reject(new Error('unused')),
   };
 
   return { asked, service };

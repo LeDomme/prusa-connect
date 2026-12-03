@@ -344,7 +344,8 @@ func report(out io.Writer, held moduleReport) {
 		return
 	}
 
-	fmt.Fprintln(out, "  enabled     no. Run the same line with -approve, or switch it on through the API")
+	fmt.Fprintln(out, "  enabled     no. Run the same line with -approve, "+
+		"or have an organization administrator switch it on through the API")
 
 	for _, request := range held.requests {
 		fmt.Fprintf(out, "  asks for    %s\n", request)

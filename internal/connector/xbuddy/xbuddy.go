@@ -454,7 +454,20 @@ var transferProfiles = sync.OnceValue(func() profile.Registry {
 // from configuration reaches no logger on its own and every line this package
 // writes goes nowhere. The host calls this once, before the handler is mounted
 // and before any printer can reach it, which is why the field needs no guard.
-func (d *Driver) UseLogger(log *slog.Logger) { d.log = log }
+//
+// A mode that checks no token is reported here, once, because an operator who
+// chose it reads the log and not this package. In such a mode the fingerprint
+// is all a caller presents, and the device listing shows it as unit_uid.
+func (d *Driver) UseLogger(log *slog.Logger) {
+	d.log = log
+
+	if log == nil || d.registrar.checksToken() {
+		return
+	}
+
+	log.Warn("this mode checks no token, so a caller that knows a printer's fingerprint connects as that printer; "+
+		"mode token and mode both check one", slog.String("mode", string(d.registrar.mode)))
+}
 
 // Baseline is what a caller may ask this driver for, on any printer. A profile
 // subtracts from it and nothing can add to it.

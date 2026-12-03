@@ -536,6 +536,7 @@ func exampleSorts() []DeviceSort {
 		{Field: "state", DefaultOrder: "asc"},
 		{Field: "last_seen", DefaultOrder: "desc"},
 		{Field: "id", DefaultOrder: "asc"},
+		{Field: "camera", DefaultOrder: "asc"},
 	}
 }
 

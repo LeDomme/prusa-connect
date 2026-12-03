@@ -1,5 +1,5 @@
 import { createRawSnippet } from 'svelte';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 
@@ -337,7 +337,7 @@ describe('PrintersScreen', () => {
     expect(lastAsked(listing)?.filters?.state).toEqual(['IDLE']);
     expect(lastAsked(listing)?.search).toBe('brno');
 
-    page.getByLabelText(t('printers.sort.label')).element().focus();
+    page.getByLabelText(t('primitives.listing.sortBy')).element().focus();
     await userEvent.keyboard('{Enter}');
     await expect.poll(sortSurface).not.toBe(null);
     await page
@@ -351,12 +351,83 @@ describe('PrintersScreen', () => {
 
     await page
       .getByRole('button', {
-        name: `${t('printers.sort.last_seen')}: ${t('printers.sort.asc')}`,
+        name: `${t('printers.sort.last_seen')}: ${t('primitives.listing.ascending')}`,
       })
       .click();
     expect(lastAsked(listing)).toEqual(
       expect.objectContaining({ sort: 'last_seen', order: 'asc' }),
     );
+  });
+
+  it('defaults Cameras to camera priority and keeps both directions separate from Cards sorting', async () => {
+    const listing = fakeListing({
+      items: devicesOf(4),
+      sorts: [{ field: 'camera', default_order: 'asc' }, sortOf('name')],
+      sort: 'name',
+    });
+    await render(PrintersScreen, {
+      props: {
+        ...propsOf(4, listing),
+        store: fakeListingStore(),
+        cameras: { feedFor: () => undefined },
+      },
+    });
+    await page.getByRole('radio', { name: 'Cameras', exact: true }).click();
+    await expect
+      .poll(() => lastAsked(listing))
+      .toEqual(expect.objectContaining({ sort: 'camera', order: 'asc' }));
+    await page.getByRole('combobox', { name: 'Sort by', exact: true }).click();
+    expect(
+      page.getByRole('option', { name: 'Cameras last', exact: true }).query(),
+    ).toBe(null);
+    await page
+      .getByRole('option', { name: 'Cameras first', exact: true })
+      .click();
+    await page
+      .getByRole('button', { name: 'Cameras last', exact: true })
+      .click();
+    await expect
+      .poll(() => lastAsked(listing))
+      .toEqual(expect.objectContaining({ sort: 'camera', order: 'desc' }));
+    await page.getByRole('radio', { name: 'Cards', exact: true }).click();
+    await expect
+      .poll(() => lastAsked(listing))
+      .toEqual(expect.objectContaining({ sort: undefined, order: undefined }));
+    await page.getByRole('radio', { name: 'Cameras', exact: true }).click();
+    await expect
+      .poll(() => lastAsked(listing))
+      .toEqual(expect.objectContaining({ sort: 'camera', order: 'desc' }));
+  });
+
+  it('offers camera priority only in Cameras when the server has no sorts', async () => {
+    const listing = fakeListing({
+      items: devicesOf(4),
+      sorts: [{ field: 'camera', default_order: 'asc' }],
+    });
+    await render(PrintersScreen, {
+      props: {
+        ...propsOf(4, listing),
+        store: fakeListingStore(),
+        cameras: { feedFor: () => undefined },
+      },
+    });
+    expect(
+      page.getByRole('combobox', { name: 'Sort by', exact: true }).query(),
+    ).toBe(null);
+    await page.getByRole('radio', { name: 'Cameras', exact: true }).click();
+    const sort = page.getByRole('combobox', { name: 'Sort by', exact: true });
+    await expect.element(sort).toBeVisible();
+    await sort.click();
+    await page
+      .getByRole('option', { name: 'Cameras first', exact: true })
+      .click();
+    await expect
+      .poll(() => lastAsked(listing))
+      .toEqual(expect.objectContaining({ sort: 'camera', order: 'asc' }));
+    await page.getByRole('radio', { name: 'Cards', exact: true }).click();
+    expect(
+      page.getByRole('combobox', { name: 'Sort by', exact: true }).query(),
+    ).toBe(null);
   });
 
   it('caps the search at the length the server accepts', async () => {
@@ -673,4 +744,169 @@ describe('PrintersScreen', () => {
 
     await expectNoViolations(container);
   });
+});
+
+describe('the camera wall grid', () => {
+  it('keeps camera fields equal, shares progress and stacks angles on mobile', async () => {
+    await page.viewport(1600, 1000);
+    onTestFinished(() => page.viewport(414, 896));
+    const feed = (name: string, deviceId: string) => ({
+      camera: {
+        name,
+        device_id: deviceId,
+        type: 'generic',
+        formats: ['jpeg'],
+        serving: true,
+        snapshot: false,
+        stream: false,
+        watch: false,
+      },
+      pictures: {},
+    });
+    const alpha = [feed('front', 'p0'), feed('rear', 'p0')];
+    const beta = [feed('side', 'p1')];
+    const { container } = await render(PrintersScreen, {
+      props: {
+        ...propsOf(3),
+        store: fakeListingStore(),
+        cameras: {
+          feedFor: () => undefined,
+          feedsFor: (id: string) => {
+            if (id === 'p0') return alpha;
+            if (id === 'p1') return beta;
+            return [];
+          },
+        },
+      },
+    });
+    await page.getByRole('radio', { name: 'Cameras' }).click();
+    const rect = (name: string) => {
+      const el = container.querySelector(`[data-camera-name="${name}"]`);
+      if (el === null) throw new Error(`Missing camera ${name}`);
+      return el.getBoundingClientRect();
+    };
+    await expect.poll(() => rect('rear').x > rect('front').x).toBe(true);
+    expect(
+      Math.abs(rect('front').width - rect('side').width) / rect('side').width,
+    ).toBeLessThan(0.05);
+    expect(Math.abs(rect('front').y - rect('rear').y)).toBeLessThan(1);
+    const cards = [
+      ...container.querySelectorAll('[data-slot="printer-frame"]'),
+    ];
+    expect(cards).toHaveLength(3);
+    expect(
+      Math.max(...cards.map((c) => c.getBoundingClientRect().height)) -
+        Math.min(...cards.map((c) => c.getBoundingClientRect().height)),
+    ).toBeLessThan(2);
+    await page.viewport(320, 1000);
+    await expect.poll(() => rect('rear').y > rect('front').y).toBe(true);
+    expect(Math.abs(rect('front').x - rect('rear').x)).toBeLessThan(1);
+    expect(container.scrollWidth).toBeLessThanOrEqual(innerWidth);
+  });
+});
+
+it('fills camera-first rows in DOM order and restores normal order for other sorts', async () => {
+  await page.viewport(1600, 1000);
+  onTestFinished(() => page.viewport(414, 896));
+  const listing = fakeListing({
+    items: devicesOf(6),
+    sorts: [{ field: 'camera', default_order: 'asc' }, sortOf('name')],
+    sort: 'name',
+  });
+  const feed = (id: string, index: number) => ({
+    camera: {
+      name: `${id}-${String(index)}`,
+      device_id: id,
+      type: 'generic',
+      formats: ['jpeg'],
+      serving: false,
+      snapshot: false,
+      stream: false,
+      watch: false,
+    },
+    pictures: {},
+  });
+  const { container } = await render(PrintersScreen, {
+    props: {
+      ...propsOf(6, listing),
+      store: fakeListingStore(),
+      cameras: {
+        feedFor: () => undefined,
+        feedsFor: (id: string) =>
+          Array.from(
+            {
+              length:
+                ({ p0: 1, p1: 1, p2: 1, p3: 2 } as Record<string, number>)[
+                  id
+                ] ?? 0,
+            },
+            (_, index) => feed(id, index),
+          ),
+      },
+    },
+  });
+  await page.getByRole('radio', { name: 'Cameras', exact: true }).click();
+  const order = () =>
+    [...container.querySelectorAll('.frame-group')].map((el) =>
+      el.querySelector('a')?.textContent.trim(),
+    );
+  await expect
+    .poll(order)
+    .toEqual([
+      'MK4S #0',
+      'MK4S #1',
+      'MK4S #3',
+      'MK4S #2',
+      'MK4S #4',
+      'MK4S #5',
+    ]);
+  const groups = [...container.querySelectorAll('.frame-group')];
+  expect(
+    Math.abs(
+      groups[0]!.getBoundingClientRect().top -
+        groups[2]!.getBoundingClientRect().top,
+    ),
+  ).toBeLessThan(1);
+  expect(groups[3]!.getBoundingClientRect().top).toBeGreaterThan(
+    groups[0]!.getBoundingClientRect().top,
+  );
+  await page.viewport(320, 1000);
+  await expect
+    .poll(order)
+    .toEqual([
+      'MK4S #0',
+      'MK4S #1',
+      'MK4S #2',
+      'MK4S #3',
+      'MK4S #4',
+      'MK4S #5',
+    ]);
+  await page.viewport(1600, 1000);
+  await expect
+    .poll(order)
+    .toEqual([
+      'MK4S #0',
+      'MK4S #1',
+      'MK4S #3',
+      'MK4S #2',
+      'MK4S #4',
+      'MK4S #5',
+    ]);
+  await page.getByRole('combobox', { name: 'Sort by', exact: true }).click();
+  await page
+    .getByRole('option', {
+      name: t('printers.sort.name'),
+      exact: true,
+    })
+    .click();
+  await expect
+    .poll(order)
+    .toEqual([
+      'MK4S #0',
+      'MK4S #1',
+      'MK4S #2',
+      'MK4S #3',
+      'MK4S #4',
+      'MK4S #5',
+    ]);
 });

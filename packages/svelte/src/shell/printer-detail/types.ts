@@ -5,6 +5,7 @@ import type { SendOutcome } from '../../data';
 import type {
   Device,
   HomePreference,
+  JobObject,
   StateTransition,
   TelemetryPoint,
 } from '../../domain';
@@ -42,6 +43,12 @@ export interface TelemetrySource {
   /** Every path seen so far. A source that cannot list them leaves it out. */
   readonly paths?: readonly string[] | undefined;
   points(path: string): readonly TelemetryPoint[];
+  /**
+   * The objects of the print the machine can cancel, null for a new print,
+   * and undefined when no frame has said. A source that cannot read them
+   * leaves it out.
+   */
+  readonly jobObjects?: readonly JobObject[] | null | undefined;
 }
 
 /**

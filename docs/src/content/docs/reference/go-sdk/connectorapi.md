@@ -203,6 +203,8 @@ const JobIDPath = "/job/id"
 
 JobIDPath is the machine's own id for the print: a number, or text such as a hash, in whatever form the machine gives it. A host keeps it as text and matches readings to a print with it. It does not name the print: the host gives each print a UUID, so an id the machine reuses after a reset is a print of its own. A driver that reports any other path here reports this one too. See JobIDRule.
 
+A host opens no print from a new id while /state is IDLE or READY. A driver reports a new id with a state that says the print is on the bed or has ended.
+
 ### `JobPathPath` {#connectorapi-jobpathpath}
 
 ```go
@@ -452,6 +454,14 @@ const MaterialFullWeight = "material_package_instance/actual_netto_full_weight"
 ```
 
 MaterialFullWeight is the weight of the material when the spool was full, in grams, as a number: the OpenPrintTag actual\_netto\_full\_weight.
+
+### `MaterialNominalFullWeight` {#connectorapi-materialnominalfullweight}
+
+```go
+const MaterialNominalFullWeight = "material_package_instance/package/nominal_netto_full_weight"
+```
+
+MaterialNominalFullWeight is the weight of the material in a full package as sold, in grams, as a number: the OpenPrintTag nominal\_netto\_full\_weight. A tag that carries no actual weight often carries this one.
 
 ### `NozzleTemp` {#connectorapi-nozzletemp}
 
@@ -2127,6 +2137,11 @@ type File struct {
     PrinterModel  string  `json:"printer_model,omitempty"`
     LayerHeightMM float64 `json:"layer_height_mm,omitempty"`
     Material      string  `json:"material,omitempty"`
+    // ObjectsInfo is the slicer's objects_info value as the device sent it:
+    // the labelled objects of a print file with the outline of each, such as
+    // {"objects":[{"name":"Cube","polygon":[[10,10],[20,10],[20,20]]}]}. Like
+    // Preview it is filled only on Listing.Directory, and the host checks it.
+    ObjectsInfo string `json:"objects_info,omitempty"`
 }
 ```
 
@@ -2936,8 +2951,9 @@ type ReportedMaterial struct {
     // Type is the kind of material, and ColorRGBA its primary colour, empty
     // unless it is ValidColor.
     Type, ColorRGBA string
-    // FullWeight is the weight of the full spool in grams.
-    FullWeight *float64
+    // FullWeight is the weight of the full spool in grams, and
+    // NominalFullWeight the weight of a full package of it as sold.
+    FullWeight, NominalFullWeight *float64
     // Properties is the reported profile temperatures by name, each one of
     // ProfileTemperatures.
     Properties map[string]float64

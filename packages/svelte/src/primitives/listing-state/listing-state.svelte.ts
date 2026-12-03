@@ -8,12 +8,14 @@ import type {
   FacetDimension,
   ListingStateOptions,
   ListingStore,
+  Sort,
 } from './types';
 
 export type {
   FacetDimension,
   ListingStateOptions,
   ListingStore,
+  Sort,
 } from './types';
 
 /** What survives a reload. A filter does not: see the spec. */
@@ -28,11 +30,6 @@ interface Held {
   view?: string;
   pageSize?: number;
   sort?: Sort;
-}
-
-export interface Sort {
-  field: string;
-  order: 'asc' | 'desc';
 }
 
 const isSort = (value: unknown): value is Sort =>
@@ -167,8 +164,9 @@ export class ListingState<Row> {
     this.#page = next;
   }
 
+  /** The reader's choice, else the initial sort, which is never stored. */
   get sort(): Sort | undefined {
-    return this.#sort;
+    return this.#sort ?? this.#options.initialSort;
   }
 
   setSort(field: string, order: 'asc' | 'desc'): void {

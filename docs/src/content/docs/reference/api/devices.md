@@ -996,7 +996,7 @@ Every printer carries an `issues` array saying what this server has found wrong 
 | `search` | query | `string` | no | Return only the devices whose name, model, serial or unit id contains this text, ignoring case, and the devices whose model the catalogue shows under a name that contains it. It is a substring match, so the last digits of a serial read off the sticker are enough. The device id is not searched: it is minted here and means nothing to a person typing. |
 | `retired` | query | `one of exclude, include, only` | no | What to do with the devices an operator retired. exclude is the default and leaves them out, because a retired device is a record of a machine that is no longer here. include puts them back, which is how the records of a machine that changed hands are read. only answers with those alone. |
 | `severity` | query | `array or null` | no | Return only the devices carrying an issue of one of these severities, comma separated: error, warning, info. It narrows items and total and never the issues rollup. |
-| `sort` | query | `one of urgency, name, model, state, last_seen, id` | no | Order the answer by this field. Omitted is urgency: errors first, then printers waiting for a person, then silent ones, then the rest; ties are broken by device id. The order is applied before the page is cut, so paging through a sorted fleet walks it once. |
+| `sort` | query | `one of urgency, name, model, state, last_seen, id, camera` | no | Order the answer by this field. Omitted is urgency: errors first, then printers waiting for a person, then silent ones, then the rest; ties are broken by device id. camera puts first the printers that have a camera the caller may see, and orders each group by name and then by device id. With desc the printers without a camera come first, and the names stay in ascending order. The order is applied before the page is cut, so paging through a sorted fleet walks it once. |
 | `order` | query | `one of asc, desc` | no | Which way to read the sort field. It is asc unless you say otherwise, and it applies to the sort field, or to urgency when sort is omitted. |
 
 - credential: bearer token. The client method is `listDevices`
@@ -1599,6 +1599,10 @@ The server answers `200`:
     {
       "default_order": "asc",
       "field": "id"
+    },
+    {
+      "default_order": "asc",
+      "field": "camera"
     }
   ],
   "total": 12

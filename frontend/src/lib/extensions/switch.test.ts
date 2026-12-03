@@ -168,6 +168,38 @@ describe('the switch of a row', () => {
       reason: 'access',
     });
   });
+
+  it('locks an install and an approval for a kind manager who is no organization administrator', () => {
+    expect(switchOf(row(), true, true, false, false)).toEqual({
+      kind: 'locked',
+      on: false,
+      reason: 'admin',
+    });
+    expect(
+      switchOf(
+        row({
+          state: 'installed',
+          instance: instance({ enabled: false, module: {} }),
+        }),
+        true,
+        true,
+        false,
+        false,
+      ),
+    ).toEqual({ kind: 'locked', on: false, reason: 'admin' });
+  });
+
+  it('still flips an installed module for a kind manager who is no organization administrator', () => {
+    expect(
+      switchOf(
+        row({ state: 'installed', instance: instance() }),
+        true,
+        true,
+        false,
+        false,
+      ),
+    ).toEqual({ kind: 'toggle', on: true });
+  });
 });
 
 const asked = (key: string, params?: Record<string, unknown>) =>

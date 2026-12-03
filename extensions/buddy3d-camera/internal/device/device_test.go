@@ -3,6 +3,7 @@ package device_test
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -462,4 +463,71 @@ func TestACommandWaitsForTheCamerasAnswer(t *testing.T) {
 	if err = <-done; !errors.As(err, &refused) || refused.Code != 102 {
 		t.Fatalf("a mode the camera refused: %v", err)
 	}
+}
+
+// The module keeps the moment of the first status that reads a timelapse
+// running, keeps it while the camera reports it running, and drops it with
+// the first status that reads it off. The status a page reads carries it as
+// an RFC 3339 time.
+func TestTheTimelapseStartIsTheFirstStatusThatReadsItRunning(t *testing.T) {
+	t.Parallel()
+
+	start := time.Date(2026, 11, 26, 10, 0, 0, 0, time.UTC)
+	now := start
+
+	cameras, err := store.Open(t.TempDir(), func() time.Time { return now })
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err = cameras.Pair("bed-cam", "printer-1", ""); err != nil {
+		t.Fatal(err)
+	}
+
+	service := device.New(cameras, &core{}, 30, slog.New(slog.DiscardHandler))
+
+	// The steps run in order on one camera and share the clock and the store,
+	// so they are not subtests that could run in parallel.
+	for _, step := range []struct {
+		name    string
+		after   time.Duration
+		running bool
+		want    string
+	}{
+		{name: "the first status reads it running", running: true, want: `"timelapse_since":"2026-11-26T10:00:00Z"`},
+		{name: "a later status keeps the start", after: time.Minute, running: true,
+			want: `"timelapse_since":"2026-11-26T10:00:00Z"`},
+		{name: "a status reads it off", after: 2 * time.Minute},
+		{name: "it runs again from a new start", after: 3 * time.Minute, running: true,
+			want: `"timelapse_since":"2026-11-26T10:03:00Z"`},
+	} {
+		now = start.Add(step.after)
+		service.Event("bed-cam", "status", timelapseStatus(step.running))
+
+		sent, marshalErr := json.Marshal(cameras.List()[0].Status)
+		if marshalErr != nil {
+			t.Fatal(marshalErr)
+		}
+
+		if step.want == "" && strings.Contains(string(sent), "timelapse_since") {
+			t.Fatalf("%s: a timelapse that is off still has a start: %s", step.name, sent)
+		}
+
+		if !strings.Contains(string(sent), step.want) {
+			t.Fatalf("%s: the status is %s, and it should hold %s", step.name, sent, step.want)
+		}
+	}
+}
+
+// timelapseStatus is a CameraToServer status that reports only whether the
+// timelapse runs.
+func timelapseStatus(running bool) []byte {
+	state := uint64(2) // DISABLE
+	if running {
+		state = 1 // ENABLE
+	}
+
+	timelapse := protowire.AppendVarint(protowire.AppendTag(nil, 1, protowire.VarintType), state)
+
+	return protowire.AppendBytes(protowire.AppendTag(nil, 2, protowire.BytesType), timelapse)
 }

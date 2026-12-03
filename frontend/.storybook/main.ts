@@ -188,7 +188,9 @@ const config: StorybookConfig & {
   ],
   framework: {
     name: '@storybook/svelte-vite',
-    options: { docgen: !building },
+    options: {
+      docgen: !building && process.env.STORYBOOK_DOCGEN !== '0',
+    },
   },
   // A build serves each module's bundle, which `pnpm run build` in its `ui/`
   // writes and `make frontend-storybook` runs first.
@@ -223,6 +225,8 @@ const config: StorybookConfig & {
         ],
       },
       {
+        // Discovering dependencies while a story loads invalidates its module URLs.
+        ...(!building && { optimizeDeps: { noDiscovery: true } }),
         resolve: {
           alias: [
             ...sourceAliases(),

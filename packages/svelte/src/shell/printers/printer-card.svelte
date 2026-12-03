@@ -135,7 +135,10 @@
   aria-labelledby={titleId}
   tone={cardToneOf(row.tier)}
   density="snug"
-  class="@container/printer-card relative isolate overflow-hidden"
+  class={[
+    '@container/printer-card relative isolate overflow-hidden',
+    cardToneOf(row.tier) === 'default' && 'dark:bg-background',
+  ]}
 >
   <CardHeader class="grid-cols-1">
     <div class="flex gap-3">

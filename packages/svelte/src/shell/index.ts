@@ -131,6 +131,7 @@ export {
   type ExtensionObserved,
   ModuleSettingsForm,
   type ModuleSettingsFormProps,
+  type SettingFieldHint,
 } from './extension-detail';
 export {
   type CameraSource,
@@ -170,7 +171,6 @@ export {
 export {
   type CameraFeed,
   type CameraPictures,
-  type CameraPrinterChoice,
   type CameraSettingsSource,
   PrinterCamerasPanel,
   type PrinterCamerasPanelProps,
@@ -238,3 +238,9 @@ export {
   FILAMENT_COLORS,
   type FilamentColor,
 } from './printers/filament-colors';
+
+export { default as CameraSettingsPanel } from './printer-cameras/camera-settings-panel.svelte';
+
+export { cameraTools } from './printer-cameras/camera-tools.svelte';
+
+export { default as CameraStage } from './printer-cameras/camera-stage.svelte';

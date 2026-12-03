@@ -37,6 +37,13 @@ export interface PendingPrinter {
   reported?: string | undefined;
   firmware?: string | undefined;
   serial?: string | undefined;
+  /**
+   * The printer this server already has this machine as, when it has one.
+   * Approving the request takes away the access that printer has now, so the
+   * card warns about it. `name` is absent for a printer this person may not
+   * read.
+   */
+  replaces?: { deviceId: string; name?: string | undefined } | undefined;
 }
 
 /** A printer that was let in and has not dialled in yet. */

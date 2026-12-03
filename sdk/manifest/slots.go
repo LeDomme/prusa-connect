@@ -54,6 +54,9 @@ const (
 	// SlotCameraView is the live view of a camera of a module's type, drawn
 	// by that module when a person presses play (ADR-20261106-km2).
 	SlotCameraView SlotName = "camera-view"
+	// SlotCameraOverlay is the controls of a camera of a module's type, drawn
+	// by that module over the camera's picture (ADR-20261126-hkw).
+	SlotCameraOverlay SlotName = "camera-overlay"
 	// SlotDeviceHeader is a place on a printer's page under its header and
 	// telemetry, above its tabs, drawn only for what a bundle registers
 	// (ADR-20261112-62y).
@@ -449,6 +452,15 @@ var slots = []Slot{
 		Subject: SubjectCamera,
 		Where:   "The live view of a camera of a type the module offers, drawn over its picture while a person plays it.",
 		Offer:   "the live view of a camera of a type it offers",
+	},
+	{
+		Name:    SlotCameraOverlay,
+		Screen:  ScreenPrinterDetail,
+		Area:    AreaCameraPicture,
+		Form:    FormSection,
+		Subject: SubjectCamera,
+		Where:   "The controls of a camera of a type the module offers, drawn over its picture wherever the picture is drawn.",
+		Offer:   "controls over the picture of a camera of a type it offers",
 	},
 	{
 		Name:    SlotDeviceFileAction,

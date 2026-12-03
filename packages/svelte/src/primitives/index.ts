@@ -326,6 +326,11 @@ export {
   ListingSearchSummary,
   type ListingSearchSummaryProps,
 } from './listing-search';
+export {
+  ListingSort,
+  type ListingSortChoice,
+  type ListingSortProps,
+} from './listing-sort';
 export { ListingSkeleton, type ListingSkeletonProps } from './listing-skeleton';
 export {
   type FacetDimension,

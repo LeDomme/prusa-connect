@@ -20,6 +20,8 @@
     type ListField,
     ListingControls,
     ListingSearchSummary,
+    ListingSort,
+    type ListingSortChoice,
     ListingState,
     Selection,
     Slider,
@@ -280,7 +282,33 @@
       store: browserStore(),
       rows: () => matching,
       compare: byOrder,
+      // People open the tab to print what they added last.
+      initialSort: { field: 'modified', order: 'desc' },
     });
+
+  const sortChoices = $derived<ListingSortChoice[]>([
+    {
+      field: 'modified',
+      label: t('printerDetailFiles.column.modified'),
+      order: 'desc',
+    },
+    {
+      field: 'name',
+      label: t('printerDetailFiles.column.name'),
+      order: 'asc',
+    },
+    {
+      field: 'size',
+      label: t('printerDetailFiles.column.size'),
+      order: 'desc',
+    },
+  ]);
+
+  /** Does what pressing a column header does. */
+  const sortBy = (field: string, order: 'asc' | 'desc'): void => {
+    listing.setSort(field, order);
+    listing.setPage(0);
+  };
 
   /** Every row the listing puts on screen, in its order, on every page. */
   const revealed = $derived.by(() => {
@@ -510,7 +538,24 @@
         iconSrc: option.value === 'table' ? rowsIcon : tilesIcon,
       })),
     }}
-  />
+  >
+    <!-- The table sorts from its Modified header where it draws one. The
+         breakpoint is the one that header and its cells use in
+         printer-file-listing.svelte and printer-file-row.svelte; move all
+         three together. -->
+    <div
+      class={[
+        listing.view.value === 'table' && '@3xl/printer-file-listing:hidden',
+      ]}
+    >
+      <ListingSort
+        choices={sortChoices}
+        field={listing.sort?.field}
+        order={listing.sort?.order ?? 'asc'}
+        onSort={sortBy}
+      />
+    </div>
+  </ListingControls>
 {/snippet}
 
 {#snippet uploadPane()}
@@ -577,7 +622,9 @@
               onOpen={openFolder}
             />
           {/if}
-          <div class="ms-auto flex shrink-0 items-center gap-3">
+          <div
+            class="ms-auto flex max-w-full shrink-0 flex-wrap items-center justify-end gap-3"
+          >
             <Button
               class="shrink-0"
               variant="ghost"

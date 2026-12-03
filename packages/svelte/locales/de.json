@@ -61,7 +61,7 @@
   "setupWizard.admission.ask.note": "Du bestätigst jeden neuen Drucker anhand seines Codes. Das ist die sichere Wahl.",
   "setupWizard.admission.ask.title": "Erst fragen",
   "setupWizard.admission.lead": "Ein Drucker, der sich zum ersten Mal verbindet, zeigt einen Code auf seinem Display.",
-  "setupWizard.admission.open.note": "Ein Drucker wird aufgenommen, sobald er sich verbindet. Wähle das nur in einem Netzwerk, dem du vertraust.",
+  "setupWizard.admission.open.note": "Ein Drucker wird aufgenommen, sobald er sich verbindet, und nichts prüft, welcher Drucker es ist. Jeder im Netzwerk kann sich anstelle eines deiner Drucker verbinden. Wähle das nur in einem Netzwerk, dem du vertraust.",
   "setupWizard.admission.open.title": "Jeden Drucker zulassen",
   "setupWizard.admission.title": "Wie kommt ein neuer Drucker dazu?",
   "setupWizard.aside.tagline": "Deine Drucker, auf deinem eigenen Server.",
@@ -399,5 +399,8 @@
   "setupWizard.welcome.pointLocal": "Deine Drucker und Dateien bleiben in deinem Netzwerk.",
   "setupWizard.welcome.pointTime": "Die Einrichtung dauert etwa zwei Minuten.",
   "setupWizard.welcome.start": "Einrichtung starten",
-  "setupWizard.welcome.title": "Willkommen bei Prusa Connect"
+  "setupWizard.welcome.title": "Willkommen bei Prusa Connect",
+  "addPrinter.wait.replaces.title": "Dieser Drucker ist hier schon als {printer} vorhanden",
+  "addPrinter.wait.replacesUnnamed.title": "Dieser Drucker ist auf diesem Server schon vorhanden",
+  "addPrinter.wait.replaces.note": "Bestätige ihn nur, wenn du den Drucker selbst neu verbinden wolltest, zum Beispiel nach einem Zurücksetzen auf Werkseinstellungen. Mit der Bestätigung verliert der Drucker den Zugang, den er jetzt hat."
 }

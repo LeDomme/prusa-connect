@@ -31,7 +31,7 @@ is the cluster around it.
 | `deploy/kubernetes/configmap.yaml` | ConfigMap | the tenant's `config.yaml` |
 | `deploy/kubernetes/deployment.yaml` | Deployment | one pod, its probes and its security context |
 | `deploy/kubernetes/service.yaml` | Service | ClusterIP on port 8080 |
-| `deploy/kubernetes/pvc.yaml` | two PersistentVolumeClaims | the authorization graph, and the storage root |
+| `deploy/kubernetes/pvc.yaml` | two PersistentVolumeClaims | the state (the authorization graph, the resource overlay and the installed extensions), and the storage root |
 | `deploy/kubernetes/kustomization.yaml` | Kustomization | the four above, so `apply -k` works |
 
 ## Volumes
@@ -47,8 +47,8 @@ is the cluster around it.
 the core stops at startup with `mkdir config/config.d: read-only file system`.
 
 Both claims are `ReadWriteOnce` and both are created by the default storage class. Name a
-`storageClassName` on a cluster that has no default, and raise the storage claim for a tenant that
-keeps a file library.
+`storageClassName` on a cluster that has no default. Raise the storage claim for a tenant that keeps
+a file library, and the state claim for a tenant that installs large service extensions.
 
 `fsGroup: 10001` is what makes the claims writable. A freshly provisioned volume arrives owned by
 root, and the pod runs as uid 10001 with an empty capability set, so nothing else would let it

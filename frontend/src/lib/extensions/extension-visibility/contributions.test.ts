@@ -14,6 +14,7 @@ const NOT_OFFERED: readonly string[] = [
   'file_tab',
   'camera_section',
   'camera_view',
+  'camera_overlay',
   'device_header',
   'device_row',
   'device_file_action',

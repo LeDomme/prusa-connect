@@ -43,6 +43,9 @@ type Config struct {
 	// Graph decides what each caller may see and change. It is required, so
 	// no store can answer an access question without the authorization graph.
 	Graph Graph
+	// Org is the organization whose administrator alone switches on a module
+	// nobody approved. Empty refuses that switch to everyone.
+	Org string
 	// Validator is the type's own check of a declaration, called before
 	// anything is written. Nil validates structure only.
 	Validator Validator
@@ -95,6 +98,7 @@ type Store struct {
 	paths     Paths
 	plane     Plane
 	graph     Graph
+	org       string
 	validator Validator
 	declared  Declared
 	log       *slog.Logger
@@ -136,6 +140,7 @@ func New(cfg Config) (*Store, error) {
 		paths:     cfg.Paths,
 		plane:     cfg.Plane,
 		graph:     cfg.Graph,
+		org:       cfg.Org,
 		validator: cfg.Validator,
 		declared:  cfg.Declared,
 		log:       cfg.Logger,
@@ -358,6 +363,10 @@ func (s *Store) Apply(
 
 	spec, err := s.validate(ctx, instance, desired, write.current, write.exists)
 	if err != nil {
+		return httpapi.ApplyResult{}, err
+	}
+
+	if err = s.refuseUnapprovedSwitchOn(ctx, principal, write.current, write.exists, spec); err != nil {
 		return httpapi.ApplyResult{}, err
 	}
 

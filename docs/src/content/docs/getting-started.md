@@ -233,7 +233,7 @@ It prints the tags it built with, then the log:
 ```
 Building with tags: full
 Starting the core. Ctrl+C stops it.
-time=... level=INFO msg=starting version=0.1.0+bf828740465a config=config/config.yaml
+time=... level=INFO msg=starting version=0.1.0+bf828740465a config=/home/you/prusa-connect/config/config.yaml
   overlay=config/config.d/resources.json
 time=... level=INFO msg="authorization graph ready" engine=sqlite
   database=config/config.d/authz.db epoch=3
@@ -320,7 +320,13 @@ sentence each.
 `mode` says whether a caller has to present a credential. `required` asks for
 one, and the same call creates the first administrator from the `account`
 field. `open` serves every request as `core.principal`, which is `operator` in
-the shipped file.
+the shipped file. With `open`, the server answers only a request sent to its
+address, to a name of one label, or to a local-network name such as
+`printers.local` or `farm.lan`. Any other name is refused with `HOST_REFUSED`
+until an allowed origin names it. A web page then cannot point a name it owns at
+the server and act as the administrator. The refusal is for every client, so
+the CLI, a script or PrusaSlicer sent to such a name is refused as well. To add
+the name, open the server by its IP address and go to Settings, Server, Network.
 
 `admission` says how a new printer joins. `ask` holds the printer at a code
 until somebody approves it. `open` lets a printer in the moment it dials.

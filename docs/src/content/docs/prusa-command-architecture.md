@@ -143,6 +143,9 @@ on the loading screen with a cold nozzle.
 - `UPGRADE` - Buddy: M997 {path} (from 5.0.1 with path)
 - `FLASH` - Buddy: M997 {path} (from 5.0.1 with path)
 
+Both require the path. A bare `M997` is never sent because the printer firmware
+crashes on it.
+
 #### Reset commands
 - `RESET_PRINTER` - software restart (from 0.7.0beta for PrusaLink, from 5.2.0-alpha1 for Buddy)
 

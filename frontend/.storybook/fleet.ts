@@ -35,6 +35,8 @@ export interface DeviceJson {
   readonly id: string;
   readonly name: string;
   readonly model: string;
+  readonly build_volume?:
+    components['schemas']['DeviceBuildVolume'] | undefined;
   readonly serial: string;
   readonly connected?: boolean;
   readonly issues?: readonly DeviceIssue[] | null;
@@ -55,6 +57,16 @@ interface Listing {
 const listing = JSON.parse(fixtures['GET /api/v1/devices'].body) as Listing;
 
 const recorded = listing.items;
+
+// Match the current driver's figures in internal/connector/xbuddy/buildvolume.go.
+const DEMO_BUILD_VOLUMES: Partial<
+  Record<string, components['schemas']['DeviceBuildVolume']>
+> = {
+  CoreOne: { x_mm: 250, y_mm: 220, z_mm: 270 },
+  MK4S: { x_mm: 250, y_mm: 210, z_mm: 220 },
+  MINI: { x_mm: 180, y_mm: 180, z_mm: 180 },
+  XL: { x_mm: 360, y_mm: 360, z_mm: 360 },
+};
 
 const STATES = ['PRINTING', 'IDLE', 'ATTENTION', 'ERROR', 'FINISHED'] as const;
 
@@ -252,6 +264,14 @@ const withDemoFilaments = (device: DeviceJson): DeviceJson => {
 };
 
 const farm: readonly DeviceJson[] = [...recorded, ...copies]
+  .map((device) => ({
+    ...device,
+    build_volume: device.build_volume ?? DEMO_BUILD_VOLUMES[device.model],
+    state:
+      device.serial === 'DEMO-02'
+        ? { ...device.state, '/state': 'PRINTING' }
+        : device.state,
+  }))
   .map(withDemoJob)
   .map(withDemoFilaments)
   .map((device) =>

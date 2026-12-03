@@ -1,11 +1,11 @@
 import { ApiError, NetworkError } from '@prusa/connect';
 import { theme } from '@prusa/connect-ui';
-import { locale } from '@prusa/connect-ui/i18n';
 import { slicer } from '@prusa/connect-ui/slicer';
 import { mount } from 'svelte';
 
 import App from './app.svelte';
-import { startLocale } from './lib/i18n';
+import { hostOf } from './lib/host';
+import { pageLocale, startLocale } from './lib/i18n';
 import { log } from './lib/log';
 import { client } from './lib/client';
 import { startSlicerBridge } from './lib/slicer/bridge';
@@ -18,9 +18,11 @@ startLocale();
 // Inside PrusaSlicer the page installs the functions the slicer calls, and
 // asks the slicer for its configuration. The slicer opens the page session
 // and sets its cookie itself, so the page never holds a credential. Anywhere else this
-// does nothing (ADR-20261112-2eb rule 4).
+// does nothing (ADR-20261112-2eb rule 4). Another app that shows the page is
+// driven the same way (ADR-20261125-x5c).
 startSlicerBridge({
   page: window,
+  host: hostOf(window),
   slicer,
   endSession: async () => {
     try {
@@ -33,7 +35,9 @@ startSlicerBridge({
     window.location.reload();
   },
   onLook: ({ language, dark }) => {
-    if (language !== undefined) locale.set(language);
+    // The slicer's language wins over the server's default on this page, and
+    // it is not kept: the slicer sends it again with every page it opens.
+    if (language !== undefined) pageLocale(language);
     if (dark !== undefined) theme.follow(dark ? 'dark' : 'light');
   },
 });

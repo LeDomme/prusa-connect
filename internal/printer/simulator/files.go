@@ -194,6 +194,9 @@ func (p *Printer) fileInfoData(path string) (map[string]any, bool) {
 			// have no contents to read them out of, so each names the same
 			// print time, in the slicer's own spelling.
 			data["estimated printing time (normal mode)"] = "1h 15m 30s"
+			// Two labelled objects, passed on as text the way the firmware
+			// passes on a header it does not know.
+			data["objects_info"] = objectsInfo
 		}
 
 		return data, true

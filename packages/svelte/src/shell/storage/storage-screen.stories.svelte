@@ -1,6 +1,9 @@
 <script module lang="ts">
   import { defineMeta } from '@storybook/addon-svelte-csf';
+  import { userEvent, within } from 'storybook/test';
 
+  import type { RemoveOutcome } from '../../data';
+  import { Toaster } from '../../primitives';
   import { fakeListingStore } from '../../test/fakes';
   import StorageScreen from './storage-screen.svelte';
   import type {
@@ -116,6 +119,7 @@
     pickerFolders: entries.filter((row) => row.folder),
     pickerPath: '',
     remove: () => Promise.resolve(),
+    removeAll: () => Promise.resolve({ kind: 'removed' }),
     storage: 'local',
     storages: [local],
     upload: () => Promise.resolve(undefined),
@@ -130,6 +134,17 @@
     canChange,
     share: () => Promise.resolve(),
   });
+
+  const partly: RemoveOutcome = {
+    kind: 'refused',
+    fault: {
+      traceId: undefined,
+      code: 'core.storage/DELETE_INCOMPLETE',
+      message: 'some entries were not deleted',
+      params: {},
+      status: 500,
+    },
+  };
 
   const refused = {
     traceId: undefined,
@@ -170,6 +185,38 @@
           moves.map((move) => ({ from: move.from, fault: refused })),
         ),
     })}
+    {store}
+  />
+</Story>
+
+<!-- A delete the server finishes only in part is one toast naming what stayed. -->
+<Story
+  name="A Delete Partly Refused"
+  asChild
+  play={async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(
+      canvas.getByRole('checkbox', { name: 'Select benchy.3mf' }),
+    );
+    await userEvent.click(
+      canvas.getByRole('checkbox', { name: 'Select gasket_set_tpu.bgcode' }),
+    );
+    await userEvent.click(canvas.getByRole('button', { name: 'Delete' }));
+    // The dialog and the toast are drawn outside the story's own element.
+    const page = within(canvasElement.ownerDocument.body);
+    await userEvent.click(
+      within(page.getByRole('alertdialog')).getByRole('button', {
+        name: 'Delete',
+      }),
+    );
+    await page.findByText(
+      'benchy.3mf and gasket_set_tpu.bgcode were not deleted.',
+    );
+  }}
+>
+  <Toaster />
+  <StorageScreen
+    storage={source({ removeAll: () => Promise.resolve(partly) })}
     {store}
   />
 </Story>

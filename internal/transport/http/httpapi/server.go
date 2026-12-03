@@ -514,6 +514,9 @@ func New(cfg Config) (*Server, error) {
 	// allow-list; see corsMiddleware.
 	mux.Use(corsMiddleware(cfg.Origins))
 	mux.Use(middlewareStack(cfg)...)
+	// After the stack, so a refused write is logged, traced and counted like
+	// any other answer.
+	mux.Use(crossOriginMiddleware(cfg.Origins))
 	// Last of the router's own, so the deadline is the nearest bound to the
 	// handler and the refusal it leads to is recovered, counted and traced like
 	// any other answer. The table behind it is empty until the operations are

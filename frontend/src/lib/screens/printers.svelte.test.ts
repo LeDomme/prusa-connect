@@ -289,3 +289,45 @@ describe('the printers page at every home page setting', () => {
     },
   );
 });
+
+describe('multiple cameras on one printer', () => {
+  it('keeps both cameras in one group, including an unavailable camera', async () => {
+    const camera = (name: string, serving: boolean) => ({
+      device_id: 'a',
+      type: 'generic',
+      formats: ['image/jpeg'],
+      name,
+      serving,
+      snapshot: true,
+      stream: true,
+      watch: false,
+    });
+    const routes: Routes = {
+      ...SERVED,
+      'GET /api/v1/cameras': json(200, {
+        items: [camera('front', true), camera('rear', false)],
+      }),
+    };
+    const { container } = await render(Printers, {
+      props: { ctx: appContext(routes) },
+    });
+    await expect.element(page.getByText('Alpha').first()).toBeInTheDocument();
+    await page.getByRole('radio', { name: 'Cameras' }).click();
+    await expect
+      .poll(() => container.querySelectorAll('[data-camera-name]').length)
+      .toBe(2);
+    const group = container
+      .querySelector('[data-camera-name="front"]')
+      ?.closest('[data-slot="printer-frame"]');
+    expect(group?.querySelector('[data-camera-name="rear"]')).not.toBeNull();
+    expect(
+      container.querySelectorAll('[data-slot="printer-frame"]').length,
+    ).toBe(2);
+    await expect
+      .element(page.getByRole('button', { name: 'Play front live' }))
+      .toBeInTheDocument();
+    expect(
+      page.getByRole('button', { name: 'Play rear live' }).elements(),
+    ).toHaveLength(0);
+  });
+});

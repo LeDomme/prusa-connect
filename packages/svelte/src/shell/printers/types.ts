@@ -94,6 +94,8 @@ export interface PrinterFrameProps {
   camera?: CameraFeed | undefined;
   /** The device-row slot's outlet, drawn beside the state, above the frame's link. */
   rowEnd?: Snippet<[deviceId: string]> | undefined;
+  cameras?: readonly CameraFeed[] | undefined;
+  workspace?: Snippet<[CameraFeed]> | undefined;
 }
 
 /**
@@ -126,7 +128,9 @@ export type FleetListingSource = Pick<
  * box that would read as a frame still loading.
  */
 export interface CameraSource {
+  workspace?: Snippet<[CameraFeed]>;
   feedFor(deviceId: string): CameraFeed | undefined;
+  feedsFor?(deviceId: string): readonly CameraFeed[];
 }
 
 /**

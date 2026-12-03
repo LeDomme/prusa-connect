@@ -27,9 +27,8 @@
 #        - a key that may only read, a file a printer does not print and a
 #          printer that prints are refused
 #
-# scripts/e2e does the HTTP requests too, because the curl of macOS speaks no
-# TLS 1.3 and the demo serves no older version. curl here only asks whether a
-# port is free.
+# scripts/e2e does the HTTP requests too. curl here only asks whether a port
+# is free.
 #
 # The whole run is one function, called on the last line, so the shell parses
 # this file to its end before executing any of it.

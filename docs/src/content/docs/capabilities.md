@@ -150,7 +150,7 @@ A verb accepts exactly the arguments for which the descriptor carries an argumen
 
 - **key** `core.command.flash#path`
 - **kind** `string`
-- **required** no
+- **required** yes
 - **default** none
 - **min** none
 - **limit** none
@@ -889,7 +889,7 @@ A verb accepts exactly the arguments for which the descriptor carries an argumen
 
 - **key** `core.command.upgrade#path`
 - **kind** `string`
-- **required** no
+- **required** yes
 - **default** none
 - **min** none
 - **limit** none

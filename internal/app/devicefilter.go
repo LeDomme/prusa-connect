@@ -36,6 +36,8 @@ const (
 	sortByState   = "state"
 	sortBySeen    = "last_seen"
 	sortByID      = "id"
+	// sortByCamera puts the printers with a camera the caller may see first.
+	sortByCamera = "camera"
 )
 
 // The issue severities a listing may be narrowed to, the device-issue
@@ -149,7 +151,7 @@ func newDeviceFilter(query httpapi.DeviceQuery, catalogue profile.Catalogue) (de
 	}
 
 	if err = oneOf("query.sort", filter.sort,
-		sortByUrgency, sortByName, sortByModel, sortByState, sortBySeen, sortByID); err != nil {
+		sortByUrgency, sortByName, sortByModel, sortByState, sortBySeen, sortByID, sortByCamera); err != nil {
 		return deviceFilter{}, err
 	}
 
@@ -332,6 +334,9 @@ type candidate struct {
 	facts  deviceFacts
 	issues []httpapi.DeviceIssue
 	link   httpapi.DeviceLink
+	// camera is whether the caller may see a camera bound to this printer. It
+	// is read for the camera order alone and is false under every other one.
+	camera bool
 }
 
 // The tiers of the urgency order, worst first. rankSilent is where a machine
@@ -389,7 +394,7 @@ func (f deviceFilter) admitsSeverity(issues []httpapi.DeviceIssue, withIssues bo
 //
 // The sort is stable and two machines equal on the sorted field are ordered by
 // id, ascending in either direction, so a page boundary never moves between
-// two requests.
+// two requests. The camera order puts the name before the id.
 func (f deviceFilter) orderDevices(items []candidate) {
 	descending := f.order == orderDescending
 
@@ -405,6 +410,13 @@ func (f deviceFilter) orderDevices(items []candidate) {
 
 		if f.less(second, first) {
 			return false
+		}
+
+		// Inside each camera group the printers read by name, ascending in
+		// either direction. desc asks for the printers without a camera first,
+		// and a person still reads each group from A to Z.
+		if f.sort == sortByCamera && items[a].facts.name != items[b].facts.name {
+			return foldedLess(items[a].facts.name, items[b].facts.name)
 		}
 
 		return items[a].row.ID < items[b].row.ID
@@ -424,6 +436,8 @@ func (f deviceFilter) less(a, b candidate) bool {
 		return foldedLess(a.facts.state, b.facts.state)
 	case sortBySeen:
 		return a.facts.lastSeen.Before(b.facts.lastSeen)
+	case sortByCamera:
+		return a.camera && !b.camera
 	default:
 		return a.row.ID < b.row.ID
 	}

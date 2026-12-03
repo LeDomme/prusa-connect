@@ -235,6 +235,43 @@ describe('AddPrinterScreen', () => {
     expect(page.getByRole('link', { name: /certificate/ }).query()).toBe(null);
   });
 
+  it('warns that a request is for a printer the server already has', async () => {
+    const asking: PendingPrinter = {
+      code: 'K7QF2RXA9C',
+      fingerprint: 'a1b2c3d4e5f60718',
+      model: 'MK4S',
+    };
+    const { rerender } = await render(AddPrinterScreen, {
+      props: screen({
+        initialStep: 'waiting',
+        pending: [
+          { ...asking, replaces: { deviceId: 'd-1', name: 'Workshop MK4S' } },
+        ],
+      }),
+    });
+
+    await expect
+      .element(page.getByText('This printer is already here as Workshop MK4S'))
+      .toBeInTheDocument();
+    await expect.element(page.getByText(/takes away the access/)).toBeVisible();
+
+    // A printer this person may not read is not named, and is still warned of.
+    await rerender(
+      screen({
+        initialStep: 'waiting',
+        pending: [{ ...asking, replaces: { deviceId: 'd-1' } }],
+      }),
+    );
+    await expect
+      .element(page.getByText('This printer is already on this server'))
+      .toBeInTheDocument();
+
+    await rerender(screen({ initialStep: 'waiting', pending }));
+    await expect
+      .element(page.getByText(/takes away the access/))
+      .not.toBeInTheDocument();
+  });
+
   it('warns that a printer cannot dial a loopback host, and only then', async () => {
     const { rerender } = await render(AddPrinterScreen, {
       props: screen({ connection: { ...connection, host: 'localhost' } }),

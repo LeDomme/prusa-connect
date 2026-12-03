@@ -25,8 +25,8 @@ export interface ConfirmDialogProps {
   confirmLabel: ConfirmText;
   onConfirm: () => void;
   /**
-   * Holds the act back while what it would act on is still being read, so a
-   * press cannot confirm something the person has not seen yet.
+   * Holds the act back while it cannot be confirmed as shown: what it would
+   * act on is still being read, or a figure in the dialog is refused.
    */
   confirmDisabled?: boolean | undefined;
   /**

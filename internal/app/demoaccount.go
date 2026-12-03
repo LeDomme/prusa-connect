@@ -55,7 +55,7 @@ func demoAccount(ctx context.Context, path string, opts DemoOptions) (string, er
 		password = generated
 	}
 
-	accounts, closeHost, err := openAccountsFor(ctx, path, false)
+	accounts, closeHost, err := openAccountsFor(ctx, path, createsDatabase)
 	if err != nil {
 		return "", fmt.Errorf("open the demo account store: %w", err)
 	}

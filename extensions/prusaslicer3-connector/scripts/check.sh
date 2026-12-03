@@ -30,9 +30,8 @@
 #        - a file over 1 MiB on the staged route reaches the printer, and the
 #          printer list the slicer polls shows it printing
 #
-# scripts/e2e does the HTTP requests too, because the curl of macOS speaks no
-# TLS 1.3 and the demo serves no older version. curl here only asks whether a
-# port is free.
+# scripts/e2e does the HTTP requests too. curl here only asks whether a port
+# is free.
 #
 # The whole run is one function, called on the last line, so the shell parses
 # this file to its end before executing any of it.

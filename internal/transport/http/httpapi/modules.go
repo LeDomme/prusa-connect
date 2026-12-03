@@ -249,7 +249,7 @@ func (s *Server) allowModule(
 		logRefusal(r.Context(), s.logger, r.URL.Path, err)
 
 		if refusal.Status() == http.StatusUnauthorized && wantsAddressPage(r) {
-			writeModuleAddressPage(w, r, surface, refusal.Status())
+			writeModuleAddressPage(w, r, surface)
 
 			return Caller{}, false
 		}
