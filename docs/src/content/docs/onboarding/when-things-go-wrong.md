@@ -122,7 +122,10 @@ or send it to Prusa from the same page. The server never sends it on its own.
 
 Send to Prusa uploads to `core.diagnostics.send_url`, which is
 `https://beta.prusa3d.com` unless you change it. Write it empty to hide the
-button. The upload goes from your browser, so the browser has to reach the
+button. The host is a DNS name or an IPv4 address with an optional port, made of
+letters, digits, hyphens and dots, in punycode when it is not ASCII. The server
+reads it in lowercase. The
+upload goes from your browser, so the browser has to reach the
 portal. The server itself needs no internet access for it.
 
 The file holds recent server logs, the last crash, and the state of your
@@ -183,7 +186,10 @@ Defaults are at `internal/connector/xbuddy/inbound.go:29`, transcribed from the
 shipping connector rather than chosen. Detection lands between `read_deadline -
 ping_interval` and `read_deadline` after the printer goes quiet, because the
 deadline is armed by the last frame before it. On the defaults that is 6 s to
-60 s.
+60 s. While a print start waits for its answer, the allowed silence is
+`start_print_deadline` and `read_deadline` together. The firmware sends nothing,
+not even a pong, until it has taken the start. A printer that goes away during
+a start is noticed that much later.
 
 `ping_interval` must stay below `read_deadline`. Every frame the printer sends
 re-arms the deadline. A printer with nothing to report sends only its pong, so
@@ -239,7 +245,7 @@ a client can tell a set it cached from the one in force.
 ## A printer sends something unreadable
 
 The frame goes and the connection stays. `Session.refuse`
-(`internal/connector/xbuddy/inbound.go:469`) counts it and logs it at warn.
+(`internal/connector/xbuddy/inbound.go:504`) counts it and logs it at warn.
 
 A printer runs firmware this build does not control, so an unreadable frame is
 a key or a shape nobody here has seen rather than an attack. Hanging up on it
@@ -250,19 +256,28 @@ Three things are refused this way: a websocket frame that is not text, a text
 frame that is not a JSON object, and a telemetry key the dialect's path table
 does not carry.
 
+A frame that is not a JSON object can still be the answer to a command. When it
+ends with the command id and the event name, which the firmware writes last in
+every event, the command with that id fails at once with `COMMAND_UNANSWERED`.
+It does not wait out the command deadline and hold the commands behind it. A
+FILE_INFO is rebuilt first from the fields the firmware writes after the
+file's metadata, so the file is listed without its metadata and the command
+succeeds. That works during a print and with a dialog open too. The first on a connection
+is logged at warn, the rest at debug, and none is counted as a refusal.
+
 Only the first refusal on a connection is logged and the rest are counted, with
 the total written once as the connection ends
-(`summariseRefusals`, `internal/connector/xbuddy/inbound.go:484`). A firmware
+(`summariseRefusals`, `internal/connector/xbuddy/inbound.go:519`). A firmware
 speaking something else refuses every frame, and one record each is an
 operator's disk spent saying the same sentence.
 
-`Refused()` (`internal/connector/xbuddy/session.go:1082`) is the counter, and it
+`Refused()` (`internal/connector/xbuddy/session.go:1062`) is the counter, and it
 is what separates a deliberate drop from a silent one. A printer that is
 connected, is counting up there and is reporting no telemetry is one whose
 frames are all being refused, and no other observation separates that from a
 printer with nothing to say.
 
-`Dropped()` (`internal/connector/xbuddy/session.go:1062`) is the other counter:
+`Dropped()` (`internal/connector/xbuddy/session.go:1042`) is the other counter:
 state patches discarded because the host was not reading them. A dialog is never
 among them, because each dialog path holds a slot the backlog cannot evict, so
 this number counts the paths a later frame repeats and nothing else. Both are

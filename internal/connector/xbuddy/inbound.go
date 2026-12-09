@@ -198,14 +198,49 @@ func (s *Session) read(ctx context.Context, current *link) {
 
 		message, classifyErr := classify(data)
 		if classifyErr != nil {
+			if s.listWithoutMetadata(ctx, current, data, classifyErr) {
+				continue
+			}
+
 			s.refuse(ctx, current, "the printer sent a frame this dialect cannot read",
 				slog.String("error", classifyErr.Error()))
+
+			if id, name, found := unreadableAnswer(data); found {
+				s.answerUnreadable(id, name, classifyErr)
+			}
 
 			continue
 		}
 
 		s.dispatch(ctx, current, message)
 	}
+}
+
+// listWithoutMetadata rebuilds an unreadable FILE_INFO without the file's
+// metadata and acts on it, and reports whether it did. Only the first rebuild
+// on a connection is logged at warn, because a folder of such files rebuilds
+// on every listing.
+func (s *Session) listWithoutMetadata(ctx context.Context, current *link, data []byte, cause error) bool {
+	rebuilt, ok := withoutMetadata(data)
+	if !ok {
+		return false
+	}
+
+	message, err := classify(rebuilt)
+	if err != nil {
+		return false
+	}
+
+	log := s.logDebug
+	if current.rebuilt.Add(1) == 1 {
+		log = s.logWarn
+	}
+
+	log(ctx, "the printer sent a file's metadata this dialect cannot read, so the file is listed without it",
+		slog.String("error", cause.Error()))
+	s.dispatch(ctx, current, message)
+
+	return true
 }
 
 // dispatch acts on one classified frame.
@@ -287,6 +322,17 @@ func (s *Session) dispatchEvent(ctx context.Context, current *link, message inbo
 // the same sequence, and each value is passed through as the printer encoded
 // it: a driver that re-encodes a number changes it.
 func (s *Session) dispatchTelemetry(message inboundMessage) {
+	// The job number is remembered as well as reported. SEND_JOB_INFO names the
+	// print it is asking about and telemetry is where the number comes from, so
+	// a driver that only forwarded it would have nothing to ask with.
+	//
+	// It is noted before the frame's readings are reported, because a new number
+	// clears the readings of the print before, and a reading this same frame
+	// carries is the new print's.
+	if raw, present := message.fields["job_id"]; present {
+		s.noteReportedJobID(raw)
+	}
+
 	keys := make([]string, 0, len(message.fields))
 
 	for key := range message.fields {
@@ -313,13 +359,6 @@ func (s *Session) dispatchTelemetry(message inboundMessage) {
 
 	s.reportToolTelemetry(message.fields)
 	s.reportChamber(message.fields)
-
-	// The job number is remembered as well as reported. SEND_JOB_INFO names the
-	// print it is asking about and telemetry is where the number comes from, so
-	// a driver that only forwarded it would have nothing to ask with.
-	if raw, present := message.fields["job_id"]; present {
-		s.noteReportedJobID(raw)
-	}
 
 	// The machine's own state is the second thing that says the print moved,
 	// and the one that catches a print that ended or was paused at the machine

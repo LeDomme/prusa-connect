@@ -233,10 +233,9 @@ func serve(
 		hub,
 		metrics,
 		moduleDataRoot(core),
-		!core.ModulesOn(),
-		core.SafeMode,
-		core.ModulesSwitchOff,
+		!core.ModulesOn(), core.SafeMode, core.ModulesSwitchOff,
 		opts.Reaper,
+		storageGuard{core: core, configPath: opts.ConfigPath, log: logger}.refuse,
 	)
 	if err != nil {
 		return err
@@ -279,12 +278,13 @@ func serveOver(
 	}
 
 	store, err := resource.New(resource.Config{
-		Paths:    resource.Paths{File: opts.ConfigPath, Overlay: core.Overlay},
-		Plane:    supervision.host,
-		Graph:    graph,
-		Org:      bootstrapOrg,
-		Declared: declaredSettings{types: supervision.types},
-		Logger:   logger,
+		Paths:     resource.Paths{File: opts.ConfigPath, Overlay: core.Overlay},
+		Plane:     supervision.host,
+		Graph:     graph,
+		Org:       bootstrapOrg,
+		Declared:  declaredSettings{types: supervision.types},
+		Logger:    logger,
+		Validator: storageGuard{core: core, configPath: opts.ConfigPath, log: logger, types: supervision.types},
 
 		ModulesOff: !core.ModulesOn(),
 		SafeMode:   core.SafeMode,
@@ -545,14 +545,14 @@ func serveOver(
 	// Where the web app stands, decided once: this build either carries it or
 	// does not, and core.frontend.enabled was read from the file at load. The
 	// readiness report and the startup line below both say the same word.
-	mounts, appState := withCoreApp(built.mounts, core.Frontend,
+	mounts, appState := withCoreApp(built.mounts, core.Frontend, core.Diagnostics,
 		modulePlane{host: supervision.host, store: store}.IsolatedTab, opts.appMounter())
 
 	// What this server tells the local network about itself. It is built here
 	// and started in listen, because the record names the port bind was
 	// granted. Nothing it carries comes from a configuration key the record
 	// does not name. The link is the one mDNS socket of the process.
-	link := discovery.NewLink(logger, metrics.counter("pcl_mdns_packets_dropped_total"))
+	link := discovery.NewLink(logger, metrics.counter("pcl_mdns_packets_dropped_total"), core.API.Addr)
 	announcer := discovery.New(discovery.Config{
 		Enabled:    core.Discovery.On(),
 		Services:   core.Discovery.Services,

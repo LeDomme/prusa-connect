@@ -6,6 +6,27 @@ const routes = vi.hoisted(() => ({
   controlCamera: vi.fn(),
   readStatus: vi.fn(),
   listCameras: vi.fn(),
+  pairCamera: vi.fn(),
+}));
+// The core's camera declarations: the cameras it still has.
+const declared = vi.hoisted(() => ({
+  loaded: false,
+  items: [] as { name: string; type: string; printer: string }[],
+}));
+vi.mock('@prusa/connect-ui/data', () => ({
+  CameraSettings: class {
+    get loaded() {
+      return declared.loaded;
+    }
+    get items() {
+      return declared.items;
+    }
+    load() {
+      declared.loaded = true;
+      return Promise.resolve();
+    }
+  },
+  printerOf: (item: { printer: string }) => item.printer,
 }));
 vi.mock('./api', () => ({
   apiOn: () => ({ routes, cameraType: 'test/buddy3d' }),
@@ -30,6 +51,8 @@ const deferred = <T>() => {
 
 beforeEach(() => {
   vi.resetAllMocks();
+  declared.loaded = false;
+  declared.items = [];
   routes.readStatus.mockResolvedValue({ ready: true, listening: true });
   routes.controlCamera.mockResolvedValue(undefined);
   routes.listCameras.mockResolvedValue(cameras(false));
@@ -145,5 +168,34 @@ describe('Buddy3D restart', () => {
     expect(await value.restart('camera', sent)).toBeUndefined();
     expect(sent).not.toHaveBeenCalled();
     expect(value.restarting('camera')).toBe(false);
+  });
+});
+
+describe('Buddy3D pairing', () => {
+  it('answers the new token each pairing makes', async () => {
+    declared.items = [{ name: 'camera', type: 'test/buddy3d', printer: 'p' }];
+    routes.pairCamera.mockResolvedValueOnce({ token: 'first' });
+    routes.pairCamera.mockResolvedValueOnce({ token: 'second' });
+    const value = store();
+    expect(await value.setUp('camera')).toBe('first');
+    expect(await value.setUp('camera')).toBe('second');
+    expect(routes.pairCamera).toHaveBeenCalledWith({
+      body: { name: 'camera', printer: 'p' },
+    });
+  });
+
+  it('answers no token when pairing failed', async () => {
+    declared.items = [{ name: 'camera', type: 'test/buddy3d', printer: 'p' }];
+    routes.pairCamera.mockRejectedValue(new Error('refused'));
+    expect(await store().setUp('camera')).toBeUndefined();
+  });
+
+  it('marks a pairing whose camera the core no longer has', async () => {
+    const value = store();
+    expect(value.orphaned('gone')).toBe(false);
+    declared.items = [{ name: 'kept', type: 'test/buddy3d', printer: 'p' }];
+    await value.loadDeclared();
+    expect(value.orphaned('gone')).toBe(true);
+    expect(value.orphaned('kept')).toBe(false);
   });
 });

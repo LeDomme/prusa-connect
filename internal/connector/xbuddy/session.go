@@ -73,7 +73,8 @@ const maxFrameBytes = 1 << 20
 // outstanding longer than the silence this dialect already calls a dead printer
 // is not going to be answered. The caller is answered when the firmware accepts
 // a verb, and the same length then bounds how long the queue is held while an
-// accepted G-code command runs. See Session.awaitRunning.
+// accepted G-code command runs. See Session.awaitRunning. A verb marked
+// answersLate waits for the start deadline instead: see latestart.go.
 const defaultCommandDeadline = readDeadline
 
 // Session is one printer, which is not the same thing as one websocket.
@@ -113,6 +114,9 @@ type Session struct {
 	// in the queue is not counted: a printer that is away is waited for,
 	// and the caller's context is what ends that wait.
 	commandDeadline time.Duration
+	// startDeadline is commandDeadline for a verb marked answersLate. It is
+	// never shorter than commandDeadline.
+	startDeadline time.Duration
 
 	// inbox takes patches from whichever reader goroutine is live, and patches
 	// is what the host ranges over. patchPump is the only writer to patches, so
@@ -161,6 +165,10 @@ type Session struct {
 	// clear the array and the same print named again keep it: see
 	// cancelobjects.go.
 	objectsJob atomic.Int64
+	// readingsJob is the newest job number above zero, the print the readings
+	// at /job/progress and the paths beside it belong to, or jobIDUnknown while
+	// none has been named. See forgetThePreviousReadings.
+	readingsJob atomic.Int64
 
 	// live is how this session proves a connection is still there.
 	live Liveness
@@ -339,45 +347,6 @@ type running struct {
 	over chan struct{}
 }
 
-// Liveness is how long a connection may say nothing, how often the host asks it
-// to say something, and how long that asking may take.
-//
-// It is the whole of how fast a printer that went away silently is noticed. A
-// link that blackholes rather than resets leaves a socket that still accepts
-// writes, so the ping proves nothing on its own and ReadDeadline is what turns
-// the silence into a disconnection. Detection lands between one deadline less
-// one interval and one whole deadline after the printer goes quiet, because the
-// deadline was last armed by the frame before it.
-//
-// The zero value is the shipping connector's numbers, which is what a printer in
-// the field is already speaking. A field left at zero takes the shipping one.
-type Liveness struct {
-	// ReadDeadline is how long a connection may say nothing before it is
-	// treated as gone.
-	ReadDeadline time.Duration
-	// PingInterval is how often the host asks the printer to say something. It
-	// sits below ReadDeadline, because the pong is what re-arms the deadline.
-	PingInterval time.Duration
-	// PingTimeout bounds writing one ping.
-	PingTimeout time.Duration
-}
-
-func (l Liveness) orShipping() Liveness {
-	if l.ReadDeadline <= 0 {
-		l.ReadDeadline = readDeadline
-	}
-
-	if l.PingInterval <= 0 {
-		l.PingInterval = pingInterval
-	}
-
-	if l.PingTimeout <= 0 {
-		l.PingTimeout = pingTimeout
-	}
-
-	return l
-}
-
 // settings are what a driver hands one session at birth. They are a struct
 // because every field is fixed for the session's life and setting one after the
 // pump goroutines have started is a write nothing synchronises.
@@ -391,6 +360,7 @@ type settings struct {
 	grace           time.Duration
 	live            Liveness
 	commandDeadline time.Duration
+	startDeadline   time.Duration
 	log             *slog.Logger
 	onClose         func()
 	onFirmware      func(firmware string) bool
@@ -419,6 +389,7 @@ func newSession(cfg settings) *Session {
 		chunkCeiling:    ceiling,
 		live:            cfg.live.orShipping(),
 		commandDeadline: deadline,
+		startDeadline:   startDeadlineOf(cfg.startDeadline, deadline),
 		log:             cfg.log,
 		onClose:         cfg.onClose,
 		onFirmware:      cfg.onFirmware,
@@ -449,6 +420,7 @@ func newSession(cfg settings) *Session {
 	// a refresh cannot name one until it does.
 	s.job.Store(jobIDUnknown)
 	s.objectsJob.Store(jobIDUnknown)
+	s.readingsJob.Store(jobIDUnknown)
 
 	go s.pump()
 	go s.patchPump()
@@ -747,6 +719,8 @@ func (s *Session) deliver(pending *call) {
 
 		s.track(pending)
 
+		s.openQuiet(pending, current)
+
 		if err := current.write(frame); err != nil {
 			// It never reached the printer, so the next connection gets it.
 			s.forget(pending.id)
@@ -760,6 +734,7 @@ func (s *Session) deliver(pending *call) {
 		}
 
 		s.awaitAnswer(pending, current)
+		s.closeQuiet(pending, current)
 		s.awaitRunning(pending.id, current)
 
 		return
@@ -819,14 +794,16 @@ func (s *Session) awaitAnswer(pending *call, current *link) {
 	// answers pings and never answers the command keeps its connection healthy,
 	// so without this the pump holds that one command until whoever sent it
 	// gives up, and every command behind it waits with it.
-	overdue := time.NewTimer(s.commandDeadline)
+	overdue := time.NewTimer(s.deadlineFor(pending))
 	defer overdue.Stop()
 
 	// A G-code command whose caller gave up is still on the printer, so the
 	// pump waits for the printer's own answer: an ACCEPTED starts the hold that
-	// awaitRunning keeps.
+	// awaitRunning keeps. A verb marked answersLate is the same: the printer
+	// reads nothing else until it answers, and the connection is kept through
+	// the silence only while the pump waits.
 	ending := pending.settled
-	if pending.gcode {
+	if pending.gcode || wireTable[pending.verb].answersLate {
 		ending = pending.heard
 	}
 
@@ -870,9 +847,17 @@ func (s *Session) forget(id uint32) {
 // after it ends that. Both happen under the lock, so a FINISHED that arrives
 // before the pump starts to wait is not lost.
 func (s *Session) answer(id uint32, event printerEvent, raw json.RawMessage) {
+	s.settleAnswer(id, event.Event, func(pending *call) outcome {
+		return resultOf(event, raw, pending.dropped, pending.verb)
+	})
+}
+
+// settleAnswer is answer for an event named name, with the outcome built from
+// the command it settles.
+func (s *Session) settleAnswer(id uint32, name string, settled func(*call) outcome) {
 	s.mu.Lock()
 
-	if s.running != nil && s.running.id == id && event.Event != eventAccepted {
+	if s.running != nil && s.running.id == id && name != eventAccepted {
 		close(s.running.over)
 		s.running = nil
 	}
@@ -883,7 +868,7 @@ func (s *Session) answer(id uint32, event printerEvent, raw json.RawMessage) {
 	// it carries the answer. Buddy firmware sends it for a G-code command alone,
 	// and a printer on the Prusa Connect SDK sends it before every answer, so a
 	// FILE_INFO arrives after it.
-	if waiting && !pending.gcode && event.Event == eventAccepted {
+	if waiting && !pending.gcode && name == eventAccepted {
 		s.mu.Unlock()
 
 		return
@@ -895,7 +880,7 @@ func (s *Session) answer(id uint32, event printerEvent, raw json.RawMessage) {
 		close(pending.heard)
 	}
 
-	if waiting && pending.gcode && event.Event == eventAccepted {
+	if waiting && pending.gcode && name == eventAccepted {
 		s.running = &running{id: id, over: make(chan struct{})}
 	}
 
@@ -905,7 +890,7 @@ func (s *Session) answer(id uint32, event printerEvent, raw json.RawMessage) {
 		return
 	}
 
-	pending.settle(resultOf(event, raw, pending.dropped, pending.verb))
+	pending.settle(settled(pending))
 }
 
 func (s *Session) closed() bool {

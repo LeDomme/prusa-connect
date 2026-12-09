@@ -224,11 +224,23 @@ export class Buddy3d {
   }
 
   /**
-   * Pairs a Buddy3D camera the core already declares under a new token. The core lets this module feed the camera by
-   * its type, so no grant is written here.
+   * Whether the module keeps a pairing for a camera the core no longer
+   * declares, such as one removed on its printer's page. The core tells the
+   * module nothing when it removes a camera, so the page offers to forget it.
    */
-  async setUp(camera: string): Promise<boolean> {
-    return this.#act(camera, async () => {
+  orphaned(camera: string): boolean {
+    return this.#settings.loaded && !this.declares(camera);
+  }
+
+  /**
+   * Pairs a Buddy3D camera the core already declares under a new token, and
+   * answers the token, or undefined when it failed. A pairing the module kept
+   * under the same name is replaced. The core lets this module feed the
+   * camera by its type, so no grant is written here.
+   */
+  async setUp(camera: string): Promise<string | undefined> {
+    let token: string | undefined;
+    const done = await this.#act(camera, async () => {
       await this.#settings.load();
       const declared = this.#settings.items.find(
         (item) => item.name === camera,
@@ -237,10 +249,12 @@ export class Buddy3d {
       if (printer === undefined)
         throw new Error('the camera watches no printer');
 
-      await this.#api.routes.pairCamera({
+      ({ token } = await this.#api.routes.pairCamera({
         body: { name: camera, printer },
-      });
+      }));
     });
+
+    return done ? token : undefined;
   }
 
   /** Forgets the pairing. The core camera stays, for its own card to remove. */
